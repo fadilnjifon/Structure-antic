@@ -1,0 +1,75 @@
+version: '3.8'
+
+services:
+  # ── Base de Données PostgreSQL ─────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    container_name: pki_postgres
+    restart: always
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-pki_souverain}
+      POSTGRES_USER: ${POSTGRES_USER:-pki_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pki_prod_password_2026!}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pki_user} -d ${POSTGRES_DB:-pki_souverain}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Backend Spring Boot ──────────────────────────────────────────────────
+  backend:
+    build:
+      context: ./pki-backend/backend
+      dockerfile: Dockerfile
+    container_name: pki_backend
+    restart: always
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-pki_souverain}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-pki_user}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-pki_prod_password_2026!}
+      JWT_SECRET: ${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+      FRONTEND_URL: ${FRONTEND_URL:-https://pki.antic.cm}
+      PKI_CAMPOST_API_URL: ${PKI_CAMPOST_API_URL:-https://api.campostpayment.com}
+      PKI_CAMPOST_APP_ID: ${PKI_CAMPOST_APP_ID:-c70a6e5f-4f0a-4772-8853-c5d4cb1abc78}
+      PKI_CAMPOST_PUBLIC_KEY: ${PKI_CAMPOST_PUBLIC_KEY:-04a0fbc2-b742-45d3-a6e4-27d1a5328f56}
+      PKI_CAMPOST_PRIVATE_KEY: ${PKI_CAMPOST_PRIVATE_KEY:-9ZtY5Y1uKVzItViKwYkHa8evlDSsKmpYhMLE1BZMIFAv2SzaSva1nAmcbQoy7ugL}
+      PKI_CAMPOST_WEBHOOK_URL: ${PKI_CAMPOST_WEBHOOK_URL:-https://pki.antic.cm/api/payment/webhook}
+    volumes:
+      - pki_ca_data:/opt/pki
+      - pki_uploads:/app/uploads
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/api/actuator/health"]
+      interval: 15s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  # ── Frontend React + Nginx ────────────────────────────────────────────────
+  frontend:
+    build:
+      context: ./pki-fontend
+      dockerfile: Dockerfile
+    container_name: pki_frontend
+    restart: always
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+
+volumes:
+  postgres_data:
+    driver: local
+  pki_ca_data:
+    driver: local
+  pki_uploads:
+    driver: local
