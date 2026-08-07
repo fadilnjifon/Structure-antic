@@ -35,8 +35,7 @@
 ### Étape 1 : Clonage et Accès au Projet
 Connectez-vous au serveur de production via SSH et clonez le dépôt officiel :
 ```bash
-git clone https://github.com/votre-org/pki-souverain.git /opt/pki-app
-cd /opt/pki-app
+git clone https://github.com/fadilnjifon/Structure-antic.git
 ```
 
 ### Étape 2 : Configuration du Fichier d'Environnement (`.env`)
@@ -232,4 +231,3 @@ CAMPOST_WEBHOOK_URL=https://<DOMAIN_BACKEND>/api/v1/payments/campost/callback
 
 ---
 
-*Mis à jour le 2 Août 2026 — Équipe Ingénierie PKI Souverain / ANTIC Cameroun.*
