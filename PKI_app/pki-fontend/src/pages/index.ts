@@ -1,0 +1,42 @@
+export { default as LandingPage } from './LandingPage';
+export { default as LoginPage } from './LoginPage';
+export { default as RegisterPage } from './RegisterPage';
+export { default as ForgotPasswordPage } from './ForgotPasswordPage';
+export { default as ResetPasswordPage } from './ResetPasswordPage';
+export { default as OtpVerificationPage } from './OtpVerificationPage';
+export { default as DashboardUserPage } from './DashboardUserPage';
+export { default as DashboardAdminPage } from './DashboardAdminPage';
+export { default as UserCertificatesPage } from './UserCertificatesPage';
+export { default as UserGenerateCsrPage } from './UserGenerateCsrPage';
+export { default as UserNewRequestPage } from './UserNewRequestPage';
+export { default as UserRequestPipelinePage } from './UserRequestPipelinePage';
+export { default as UserRequestsPage } from './UserRequestsPage';
+export { default as UserRevokeCertificatePage } from './UserRevokeCertificatePage';
+export { default as UserDownloadCrlPage } from './UserDownloadCrlPage';
+export { default as UserRecepisses } from './UserRecepisses';
+export { default as UserProfilePage } from './UserProfilePage';
+export { default as UserValidateTokenPage } from './UserValidateTokenPage';
+
+export { default as AdminStatsPage } from './AdminStatsPage';
+export { default as AdminRequestsList } from './AdminRequestsList';
+export { default as AdminRequestDetail } from './AdminRequestDetail';
+export { default as AdminManageUsersPage } from './AdminManageUsersPage';
+export { default as AdminGenerateCaPage } from './AdminGenerateCaPage';
+export { default as AdminSignCsrPage } from './AdminSignCsrPage';
+export { default as AdminGenerateCrlPage } from './AdminGenerateCrlPage';
+export { default as AdminRevokeCertificatePage } from './AdminRevokeCertificatePage';
+export { default as AdminDownloadCrlPage } from './AdminDownloadCrlPage';
+export { default as AdminAuditPage } from './AdminAuditPage';
+export { default as AdminRecepisseStatsPage } from './AdminRecepisseStatsPage';
+export { default as AdminEntitesPage } from './AdminEntitesPage';
+export { default as AdminFinancePage } from './AdminFinancePage';
+
+export { default as SuperAdminSettingsPage } from './SuperAdminSettingsPage';
+export { default as SuperAdminCataloguePage } from './SuperAdminCataloguePage';
+
+export { default as DocsPage } from './DocsPage';
+export { default as SuccessPage } from './SuccessPage';
+export { default as VerifyPage } from './VerifyPage';
+export { default as PaymentSuccessPage } from './PaymentSuccessPage';
+export { default as PaymentCancelPage } from './PaymentCancelPage';
+export { default as PaymentErrorPage } from './PaymentErrorPage';
