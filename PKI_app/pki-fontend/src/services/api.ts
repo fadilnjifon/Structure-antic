@@ -29,15 +29,53 @@ export function readApiError(err: any, fallback = 'Une erreur est survenue.'): s
   const payload = err?.response?.data;
   const normalizeBackendMessage = (msg: string): string => {
     const lower = msg.toLowerCase();
+    // ── Erreurs CSR / CA ───────────────────────────────────────────────────────
     if (lower.includes('echec signature csr') || lower.includes('ca-store') || lower.includes('.pem')) {
-      return 'Impossible de signer la CSR: AC absente ou non configuree. Veuillez initialiser/regenerer l AC.';
+      return 'Impossible de signer la CSR : AC absente ou non configurée. Veuillez initialiser ou régénérer l\'AC.';
     }
     if (lower.includes('request must be in csr_submitted state')) {
-      return 'Cette demande ne peut pas etre signee maintenant. Le CSR utilisateur n est pas encore soumis.';
+      return 'Cette demande ne peut pas être signée maintenant. Le CSR utilisateur n\'est pas encore soumis.';
     }
     if (lower.includes('no csr provided')) {
-      return 'Aucun CSR n a ete fourni pour cette demande.';
+      return 'Aucun CSR n\'a été fourni pour cette demande.';
     }
+    // ── Erreurs Hibernate / JPA ────────────────────────────────────────────────
+    if (lower.includes('lazyinitializationexception') || lower.includes('lazy initialization')) {
+      return 'Erreur de chargement de données. Veuillez réessayer ou contacter le support.';
+    }
+    if (lower.includes('could not initialize proxy')) {
+      return 'Erreur interne de chargement. Veuillez réessayer.';
+    }
+    if (lower.includes('detached entity passed to persist')) {
+      return 'Conflit de données détecté. Veuillez rafraîchir la page et réessayer.';
+    }
+    if (lower.includes('object references an unsaved transient instance')) {
+      return 'Erreur d\'association de données. Veuillez vérifier les informations et réessayer.';
+    }
+    // ── Erreurs de contrainte SQL ──────────────────────────────────────────────
+    if (lower.includes('constraintviolationexception') || lower.includes('constraint violation') || lower.includes('violates check constraint')) {
+      return 'Les données soumises ne respectent pas les règles de validation. Vérifiez vos informations.';
+    }
+    if (lower.includes('foreign key') || lower.includes('clé étrangère') || lower.includes('referential integrity')) {
+      return 'Impossible de supprimer ou modifier cet élément : il est utilisé par d\'autres données.';
+    }
+    if (lower.includes('duplicate key') || lower.includes('unique constraint') || lower.includes('already exists')) {
+      return 'Cette ressource existe déjà. Veuillez vérifier vos informations.';
+    }
+    // ── Erreurs Java génériques ────────────────────────────────────────────────
+    if (lower.includes('nullpointerexception')) {
+      return 'Erreur interne du serveur. Veuillez réessayer ou contacter le support.';
+    }
+    if (lower.includes('classcastexception')) {
+      return 'Erreur de traitement des données. Veuillez réessayer.';
+    }
+    if (lower.includes('stackoverflowerror') || lower.includes('outofmemoryerror')) {
+      return 'Le serveur a rencontré une surcharge. Veuillez réessayer dans quelques instants.';
+    }
+    if (lower.includes('method not allowed')) {
+      return 'Cette opération n\'est pas autorisée sur cette ressource.';
+    }
+    // ── Taille des fichiers ────────────────────────────────────────────────────
     if (lower.includes('maximum upload size exceeded')) {
       return 'Fichier trop volumineux.';
     }
@@ -187,7 +225,7 @@ export interface User {
   email: string;
   firstName: string;
   lastName: string;
-  role: 'ADMIN' | 'USER' | 'SUPER_ADMIN' | 'AE_CENTRALE' | 'ADMIN_AEL' | 'AEL';
+  role: 'ADMIN' | 'USER' | 'SUPER_ADMIN' | 'AE_CENTRALE' | 'ADMIN_AEL' | 'AEL' | 'FINANCIAL_OPERATOR';
   isActive: boolean;
   emailVerified: boolean;
   createdAt: string;
@@ -232,6 +270,8 @@ export interface ProduitServiceItem {
   description?: string;
   typeProduit: string;
   prix: number;
+  prixTlsMultiDomaines?: number;
+  prixTlsWildcard?: number;
   devise: string;
   dureeValiditeMois: number;
   actif: boolean;
@@ -658,6 +698,32 @@ export const adminService = {
       `/admin/audit-logs?${params.toString()}`
     );
     return response.data;
+  },
+
+  downloadGlobalFinancialReport: async (): Promise<void> => {
+    const response = await apiClient.get('/admin/finance/export/global', {
+      responseType: 'blob',
+    });
+    const blob = new Blob([response.data as BlobPart], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'rapport_financier_global_antic.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  },
+
+  downloadSingleFinancialReport: async (requestId: string): Promise<void> => {
+    const response = await apiClient.get(`/admin/finance/export/request/${requestId}`, {
+      responseType: 'blob',
+    });
+    const blob = new Blob([response.data as BlobPart], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `rapport_financier_demande_${requestId}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
   },
 
   deleteAuditLog: async (id: string): Promise<void> => {

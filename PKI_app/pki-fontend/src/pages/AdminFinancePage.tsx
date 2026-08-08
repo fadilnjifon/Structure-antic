@@ -3,7 +3,7 @@ import {
   CreditCard, CheckCircle, Clock, XCircle,
   Download, RefreshCw, BarChart3, DollarSign,
 } from 'lucide-react';
-import { paymentService, PaymentRecord } from '../services/api';
+import { paymentService, adminService, PaymentRecord } from '../services/api';
 
 type FilterStatus = 'ALL' | 'SUCCESS' | 'PENDING' | 'FAILED';
 type FilterType   = 'ALL' | 'INITIAL' | 'RENEWAL';
@@ -109,6 +109,26 @@ export default function AdminFinancePage() {
     }
   };
 
+  const downloadGlobalReport = async () => {
+    try {
+      await adminService.downloadGlobalFinancialReport();
+    } catch {
+      exportCsv();
+    }
+  };
+
+  const downloadSingleReport = async (p: PaymentRecord) => {
+    if (!p.certificateRequest?.id) {
+      downloadReceipt(p.id);
+      return;
+    }
+    try {
+      await adminService.downloadSingleFinancialReport(p.certificateRequest.id);
+    } catch {
+      downloadReceipt(p.id);
+    }
+  };
+
   const exportCsv = () => {
     const headers = ['Référence CAMPOST', 'Demandeur', 'Organisation', 'Montant', 'Devise', 'Type', 'Statut', 'Date'];
     const rows = filtered.map((p) => [
@@ -147,10 +167,10 @@ export default function AdminFinancePage() {
               <RefreshCw size={14} /> Actualiser
             </button>
             <button
-              onClick={exportCsv}
+              onClick={downloadGlobalReport}
               className="flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3 py-2 text-sm font-semibold text-white backdrop-blur-sm hover:bg-white/20 transition"
             >
-              <Download size={14} /> Export CSV
+              <Download size={14} /> Rapport Global (CSV)
             </button>
           </div>
         </div>
@@ -279,14 +299,23 @@ export default function AdminFinancePage() {
                     <td className="px-4 py-3 text-xs text-slate-500">{formatDate(p.createdAt)}</td>
                     <td className="px-4 py-3 text-center">
                       {p.status === 'SUCCESS' ? (
-                        <button
-                          onClick={() => downloadReceipt(p.id)}
-                          disabled={downloadingId === p.id}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100 dark:border-blue-800/40 dark:bg-blue-950/30 dark:text-blue-300 disabled:opacity-50 transition"
-                        >
-                          <Download size={11} />
-                          {downloadingId === p.id ? '…' : 'PDF'}
-                        </button>
+                        <div className="flex items-center justify-center gap-1">
+                          <button
+                            onClick={() => downloadReceipt(p.id)}
+                            disabled={downloadingId === p.id}
+                            title="Télécharger le reçu PDF"
+                            className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-semibold text-blue-700 hover:bg-blue-100 dark:border-blue-800/40 dark:bg-blue-950/30 dark:text-blue-300 disabled:opacity-50 transition"
+                          >
+                            <Download size={11} /> Reçu PDF
+                          </button>
+                          <button
+                            onClick={() => downloadSingleReport(p)}
+                            title="Télécharger le rapport financier (CSV)"
+                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-1 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800/40 dark:bg-emerald-950/30 dark:text-emerald-300 transition"
+                          >
+                            <Download size={11} /> Rapport CSV
+                          </button>
+                        </div>
                       ) : (
                         <span className="text-xs text-slate-300 dark:text-slate-600">—</span>
                       )}

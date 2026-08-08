@@ -1,5 +1,6 @@
 package cm.gov.pki.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import org.hibernate.annotations.GenericGenerator;
 
@@ -9,6 +10,7 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "users")
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 // Suppression Lombok : constructeurs, setters manuels
 public class User {
 
@@ -236,7 +238,7 @@ public class User {
 	public void setTwoFaExpiresAt(LocalDateTime twoFaExpiresAt) { this.twoFaExpiresAt = twoFaExpiresAt; }
 
 	public enum UserRole {
-		ADMIN, USER, SUPER_ADMIN, AE_CENTRALE, ADMIN_AEL, AEL
+		ADMIN, USER, SUPER_ADMIN, AE_CENTRALE, ADMIN_AEL, AEL, FINANCIAL_OPERATOR
 	}
 
 	public static Builder builder() { return new Builder(); }

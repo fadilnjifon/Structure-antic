@@ -82,9 +82,33 @@ public class PaymentService {
                 && request.getProduitService().getPrix() != null
                 && request.getProduitService().getPrix().compareTo(BigDecimal.ZERO) > 0) {
             BigDecimal prixCatalogue = request.getProduitService().getPrix();
-            log.debug("Prix catalogue utilisé pour demande {} (produit='{}') : {} XAF",
+
+            // Ajustement dynamique si certificat TLS selon le type de couverture (Standard, Multi-domaines, Wildcard)
+            if (request.getProduitService().getTypeProduit() == cm.gov.pki.entity.ProduitService.TypeProduit.CERTIFICAT_SERVEUR_TLS
+                    || "CERTIFICAT_SERVEUR_TLS".equalsIgnoreCase(request.getUsagerStatut())
+                    || request.getTlsType() != null) {
+                String tlsType = request.getTlsType() != null ? request.getTlsType().toUpperCase() : "STANDARD";
+                if ("MULTI_DOMAINES".equals(tlsType)) {
+                    if (request.getProduitService().getPrixTlsMultiDomaines() != null
+                            && request.getProduitService().getPrixTlsMultiDomaines().compareTo(BigDecimal.ZERO) > 0) {
+                        prixCatalogue = request.getProduitService().getPrixTlsMultiDomaines();
+                    } else {
+                        prixCatalogue = prixCatalogue.multiply(new BigDecimal("2")); // Fallback multiplicateur x2
+                    }
+                } else if ("WILDCARD".equals(tlsType)) {
+                    if (request.getProduitService().getPrixTlsWildcard() != null
+                            && request.getProduitService().getPrixTlsWildcard().compareTo(BigDecimal.ZERO) > 0) {
+                        prixCatalogue = request.getProduitService().getPrixTlsWildcard();
+                    } else {
+                        prixCatalogue = prixCatalogue.multiply(new BigDecimal("3.5")); // Fallback multiplicateur x3.5
+                    }
+                }
+            }
+
+            log.info("Prix catalogue dynamique calculé pour demande {} (produit='{}', tlsType='{}') : {} XAF",
                     request.getId(),
                     request.getProduitService().getNom(),
+                    request.getTlsType(),
                     prixCatalogue);
             return ensureMinimum(prixCatalogue);
         }

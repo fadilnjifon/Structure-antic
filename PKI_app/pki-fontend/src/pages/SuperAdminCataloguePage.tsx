@@ -35,6 +35,8 @@ export default function SuperAdminCataloguePage() {
     description: '',
     typeProduit: 'CERTIFICAT_PERSONNE_PHYSIQUE',
     prix: 50000,
+    prixTlsMultiDomaines: 100000,
+    prixTlsWildcard: 200000,
     devise: 'XAF',
     dureeValiditeMois: 12,
     actif: true,
@@ -65,6 +67,8 @@ export default function SuperAdminCataloguePage() {
       description: '',
       typeProduit: 'CERTIFICAT_PERSONNE_PHYSIQUE',
       prix: 50000,
+      prixTlsMultiDomaines: 100000,
+      prixTlsWildcard: 200000,
       devise: 'XAF',
       dureeValiditeMois: 12,
       actif: true,
@@ -80,6 +84,8 @@ export default function SuperAdminCataloguePage() {
       description: item.description || '',
       typeProduit: item.typeProduit,
       prix: item.prix,
+      prixTlsMultiDomaines: item.prixTlsMultiDomaines ?? item.prix * 2,
+      prixTlsWildcard: item.prixTlsWildcard ?? item.prix * 3.5,
       devise: item.devise || 'XAF',
       dureeValiditeMois: item.dureeValiditeMois || 12,
       actif: item.actif,
@@ -256,119 +262,153 @@ export default function SuperAdminCataloguePage() {
       {/* Modal Form Create / Edit */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl dark:bg-neutral-800">
-            <h2 className="text-xl font-bold text-gray-900 dark:text-white">
-              {editingItem ? 'Modifier le produit' : 'Créer un produit / service'}
-            </h2>
-            <p className="mt-1 text-xs text-gray-500">
-              Remplissez la fiche du catalogue accessible aux utilisateurs lors des commandes.
-            </p>
+          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl dark:bg-neutral-800 flex flex-col max-h-[90vh]">
+            <div className="flex-shrink-0 mb-4">
+              <h2 className="text-xl font-bold text-gray-900 dark:text-white">
+                {editingItem ? 'Modifier le produit' : 'Créer un produit / service'}
+              </h2>
+              <p className="mt-1 text-xs text-gray-500">
+                Remplissez la fiche du catalogue accessible aux utilisateurs lors des commandes.
+              </p>
+            </div>
 
-            <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300">
-                  Nom du produit / service <span className="text-rose-500">*</span>
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={form.nom}
-                  onChange={(e) => setForm({ ...form, nom: e.target.value })}
-                  placeholder="Ex: Certificat Personne Physique Qualifié"
-                  className="mt-1 w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
+            <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
+              <div className="max-h-[65vh] overflow-y-auto pr-2 space-y-4">
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300">
-                    Type de produit <span className="text-rose-500">*</span>
-                  </label>
-                  <select
-                    value={form.typeProduit}
-                    onChange={(e) => setForm({ ...form, typeProduit: e.target.value })}
-                    className="mt-1 w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
-                  >
-                    {TYPES_PRODUIT.map((t) => (
-                      <option key={t.value} value={t.value}>
-                        {t.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300">
-                    Prix (XAF) <span className="text-rose-500">*</span>
+                    Nom du produit / service <span className="text-rose-500">*</span>
                   </label>
                   <input
-                    type="number"
-                    min="5"
+                    type="text"
                     required
-                    value={form.prix}
-                    onChange={(e) => setForm({ ...form, prix: Number(e.target.value) })}
+                    value={form.nom}
+                    onChange={(e) => setForm({ ...form, nom: e.target.value })}
+                    placeholder="Ex: Certificat Personne Physique Qualifié"
+                    className="mt-1 w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300">
+                      Type de produit <span className="text-rose-500">*</span>
+                    </label>
+                    <select
+                      value={form.typeProduit}
+                      onChange={(e) => setForm({ ...form, typeProduit: e.target.value })}
+                      className="mt-1 w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
+                    >
+                      {TYPES_PRODUIT.map((t) => (
+                        <option key={t.value} value={t.value}>
+                          {t.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300">
+                      Prix Standard (XAF) <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="number"
+                      min="5"
+                      required
+                      value={form.prix}
+                      onChange={(e) => setForm({ ...form, prix: Number(e.target.value) })}
+                      className="mt-1 w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
+                    />
+                  </div>
+                </div>
+
+                {form.typeProduit === 'CERTIFICAT_SERVEUR_TLS' && (
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3.5 dark:border-emerald-900/40 dark:bg-emerald-950/20 space-y-3">
+                    <p className="text-xs font-bold text-emerald-800 dark:text-emerald-300">Tarification Déclinée TLS / SSL</p>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-gray-700 dark:text-gray-300">Prix Multi-domaines (XAF)</label>
+                        <input
+                          type="number"
+                          min="5"
+                          value={form.prixTlsMultiDomaines}
+                          onChange={(e) => setForm({ ...form, prixTlsMultiDomaines: Number(e.target.value) })}
+                          placeholder="Ex: 200000"
+                          className="mt-1 w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-semibold text-gray-700 dark:text-gray-300">Prix Wildcard (XAF)</label>
+                        <input
+                          type="number"
+                          min="5"
+                          value={form.prixTlsWildcard}
+                          onChange={(e) => setForm({ ...form, prixTlsWildcard: Number(e.target.value) })}
+                          placeholder="Ex: 350000"
+                          className="mt-1 w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300">
+                      Durée de validité (Mois)
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={form.dureeValiditeMois}
+                      onChange={(e) => setForm({ ...form, dureeValiditeMois: Number(e.target.value) })}
+                      className="mt-1 w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300">
+                      Statut du produit
+                    </label>
+                    <select
+                      value={form.actif ? 'true' : 'false'}
+                      onChange={(e) => setForm({ ...form, actif: e.target.value === 'true' })}
+                      className="mt-1 w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
+                    >
+                      <option value="true">Actif (disponible à la commande)</option>
+                      <option value="false">Inactif (masqué)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300">
+                    Description courte
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={form.description}
+                    onChange={(e) => setForm({ ...form, description: e.target.value })}
+                    placeholder="Expliquez à quoi sert ce certificat..."
+                    className="mt-1 w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300">
+                    Conditions & Pièces exigées
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={form.conditions}
+                    onChange={(e) => setForm({ ...form, conditions: e.target.value })}
+                    placeholder="Ex: CNI obligatoire, présence au guichet AEL pour délivrance..."
                     className="mt-1 w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300">
-                    Durée de validité (Mois)
-                  </label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={form.dureeValiditeMois}
-                    onChange={(e) => setForm({ ...form, dureeValiditeMois: Number(e.target.value) })}
-                    className="mt-1 w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300">
-                    Statut du produit
-                  </label>
-                  <select
-                    value={form.actif ? 'true' : 'false'}
-                    onChange={(e) => setForm({ ...form, actif: e.target.value === 'true' })}
-                    className="mt-1 w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
-                  >
-                    <option value="true">Actif (disponible à la commande)</option>
-                    <option value="false">Inactif (masqué)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300">
-                  Description courte
-                </label>
-                <textarea
-                  rows={2}
-                  value={form.description}
-                  onChange={(e) => setForm({ ...form, description: e.target.value })}
-                  placeholder="Expliquez à quoi sert ce certificat..."
-                  className="mt-1 w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300">
-                  Conditions & Pièces exigées
-                </label>
-                <textarea
-                  rows={2}
-                  value={form.conditions}
-                  onChange={(e) => setForm({ ...form, conditions: e.target.value })}
-                  placeholder="Ex: CNI obligatoire, présence au guichet AEL pour délivrance..."
-                  className="mt-1 w-full rounded-xl border border-gray-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-neutral-700 dark:bg-neutral-900 dark:text-white"
-                />
-              </div>
-
-              {/* Actions Modal */}
-              <div className="mt-6 flex items-center justify-end gap-3 border-t border-gray-100 pt-4 dark:border-neutral-700">
+              {/* Actions Modal - Fixed at bottom */}
+              <div className="sticky bottom-0 bg-white dark:bg-neutral-800 pt-4 border-t border-gray-100 dark:border-neutral-700 z-10 mt-4 flex items-center justify-end gap-3 flex-shrink-0">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}

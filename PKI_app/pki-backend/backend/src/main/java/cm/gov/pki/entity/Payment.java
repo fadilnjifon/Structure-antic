@@ -11,6 +11,8 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
 @Entity
 @Table(name = "payments", indexes = {
     @Index(name = "idx_payments_request_id", columnList = "certificate_request_id"),
@@ -18,6 +20,7 @@ import java.util.UUID;
     @Index(name = "idx_payments_reference", columnList = "campost_reference")
 })
 @EntityListeners(AuditingEntityListener.class)
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class Payment {
 
     @Id

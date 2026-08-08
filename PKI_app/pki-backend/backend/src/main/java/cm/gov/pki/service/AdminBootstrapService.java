@@ -53,6 +53,26 @@ public class AdminBootstrapService implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         bootstrapAdmin();
         bootstrapSuperAdmin();
+        bootstrapFinancialOperator();
+    }
+
+    private void bootstrapFinancialOperator() {
+        String finEmail = "finance@antic.cm";
+        if (userRepository.existsByEmail(finEmail)) {
+            log.info("Financial Operator bootstrap skipped: {} already exists", finEmail);
+            return;
+        }
+        User finOp = User.builder()
+                .email(finEmail)
+                .passwordHash(passwordEncoder.encode("Password123!"))
+                .firstName("Opérateur")
+                .lastName("Financier")
+                .role(User.UserRole.FINANCIAL_OPERATOR)
+                .isActive(true)
+                .emailVerified(true)
+                .build();
+        userRepository.save(finOp);
+        log.info("Bootstrap Financial Operator created: {}", finEmail);
     }
 
     private void bootstrapAdmin() {

@@ -95,7 +95,7 @@ export default function TopBar() {
       <div className="mr-auto flex items-center gap-2">
         <ShieldCheck size={15} className="text-emerald-500" />
         <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-          PKI Souverain — ANTIC Cameroun
+          PLATEFORME DE GÉNÉRATION DE RÉCÉPISSÉS DE DEMANDE EN LIGNE DES CERTIFICATS ÉLECTRONIQUES QUALIFIÉS — ANTIC Cameroun
         </span>
       </div>
 

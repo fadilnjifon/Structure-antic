@@ -9,6 +9,8 @@ import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
 @Entity
 @Table(name = "certificate_requests", indexes = {
     @Index(name = "idx_certificate_requests_user_id", columnList = "user_id"),
@@ -16,7 +18,7 @@ import java.util.UUID;
     @Index(name = "idx_certificate_requests_submitted_at", columnList = "submitted_at")
 })
 @EntityListeners(AuditingEntityListener.class)
-// Lombok annotations supprimées
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class CertificateRequest {
 
     @Id

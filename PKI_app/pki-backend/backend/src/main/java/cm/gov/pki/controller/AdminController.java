@@ -922,6 +922,115 @@ public class AdminController {
 		table.addCell(valueCell);
 	}
 
+	// ── Endpoints Finance & Rapports (Opérateur Financier / Admin / SuperAdmin) ────────
+
+	@GetMapping("/finance/summary")
+	@Transactional(readOnly = true)
+	public ResponseEntity<?> getFinanceSummary() {
+		java.util.List<Payment> payments = paymentRepository.findAllWithDetailsOrderByCreatedAtDesc();
+		java.math.BigDecimal totalRecouvre = java.math.BigDecimal.ZERO;
+		long totalSuccess = 0;
+		long totalPending = 0;
+
+		for (Payment p : payments) {
+			if ("SUCCESS".equalsIgnoreCase(p.getStatus())) {
+				totalSuccess++;
+				if (p.getAmount() != null) {
+					totalRecouvre = totalRecouvre.add(p.getAmount());
+				}
+			} else if ("PENDING".equalsIgnoreCase(p.getStatus())) {
+				totalPending++;
+			}
+		}
+
+		java.util.Map<String, Object> res = new java.util.HashMap<>();
+		res.put("totalRecouvre", totalRecouvre);
+		res.put("totalSuccess", totalSuccess);
+		res.put("totalPending", totalPending);
+		res.put("totalTransactions", payments.size());
+		res.put("payments", payments.stream().map(p -> {
+			java.util.Map<String, Object> m = new java.util.HashMap<>();
+			m.put("id", p.getId());
+			m.put("amount", p.getAmount());
+			m.put("currency", p.getCurrency());
+			m.put("status", p.getStatus());
+			m.put("campostReference", p.getCampostReference());
+			m.put("paymentType", p.getPaymentType());
+			m.put("createdAt", p.getCreatedAt() != null ? p.getCreatedAt().toString() : null);
+			if (p.getCertificateRequest() != null) {
+				m.put("requestId", p.getCertificateRequest().getId());
+				m.put("userEmail", p.getCertificateRequest().getUser() != null ? p.getCertificateRequest().getUser().getEmail() : null);
+				m.put("produitNom", p.getCertificateRequest().getProduitService() != null ? p.getCertificateRequest().getProduitService().getNom() : null);
+			}
+			return m;
+		}).toList());
+
+		return ResponseEntity.ok(res);
+	}
+
+	@GetMapping("/finance/export/global")
+	@Transactional(readOnly = true)
+	public ResponseEntity<byte[]> exportGlobalFinancialReport() {
+		java.util.List<Payment> payments = paymentRepository.findAllWithDetailsOrderByCreatedAtDesc();
+		StringBuilder csv = new StringBuilder();
+		csv.append("ID Transaction;Ref CAMPOST;Date;Demande ID;Demandeur;Produit;Montant (XAF);Statut\n");
+
+		for (Payment p : payments) {
+			String reqId = p.getCertificateRequest() != null ? p.getCertificateRequest().getId().toString() : "";
+			String email = (p.getCertificateRequest() != null && p.getCertificateRequest().getUser() != null) ? p.getCertificateRequest().getUser().getEmail() : "";
+			String prod = (p.getCertificateRequest() != null && p.getCertificateRequest().getProduitService() != null) ? p.getCertificateRequest().getProduitService().getNom() : "";
+			String date = p.getCreatedAt() != null ? p.getCreatedAt().format(java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME) : "";
+
+			csv.append(String.format("%s;%s;%s;%s;%s;%s;%s;%s\n",
+				p.getId(),
+				p.getCampostReference() != null ? p.getCampostReference() : "",
+				date,
+				reqId,
+				email,
+				prod,
+				p.getAmount() != null ? p.getAmount().toString() : "0",
+				p.getStatus()
+			));
+		}
+
+		byte[] bytes = csv.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+		return ResponseEntity.ok()
+			.header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"rapport_financier_global_antic.csv\"")
+			.header(org.springframework.http.HttpHeaders.CONTENT_TYPE, "text/csv; charset=UTF-8")
+			.body(bytes);
+	}
+
+	@GetMapping("/finance/export/request/{id}")
+	public ResponseEntity<byte[]> exportSingleFinancialReport(@PathVariable("id") java.util.UUID id) {
+		java.util.List<Payment> payments = paymentRepository.findByCertificateRequestId(id);
+		StringBuilder csv = new StringBuilder();
+		csv.append("ID Transaction;Ref CAMPOST;Date;Demande ID;Demandeur;Produit;Montant (XAF);Statut\n");
+
+		for (Payment p : payments) {
+			String reqId = p.getCertificateRequest() != null ? p.getCertificateRequest().getId().toString() : "";
+			String email = (p.getCertificateRequest() != null && p.getCertificateRequest().getUser() != null) ? p.getCertificateRequest().getUser().getEmail() : "";
+			String prod = (p.getCertificateRequest() != null && p.getCertificateRequest().getProduitService() != null) ? p.getCertificateRequest().getProduitService().getNom() : "";
+			String date = p.getCreatedAt() != null ? p.getCreatedAt().format(java.time.format.DateTimeFormatter.ISO_LOCAL_DATE_TIME) : "";
+
+			csv.append(String.format("%s;%s;%s;%s;%s;%s;%s;%s\n",
+				p.getId(),
+				p.getCampostReference() != null ? p.getCampostReference() : "",
+				date,
+				reqId,
+				email,
+				prod,
+				p.getAmount() != null ? p.getAmount().toString() : "0",
+				p.getStatus()
+			));
+		}
+
+		byte[] bytes = csv.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+		return ResponseEntity.ok()
+			.header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"rapport_financier_demande_" + id + ".csv\"")
+			.header(org.springframework.http.HttpHeaders.CONTENT_TYPE, "text/csv; charset=UTF-8")
+			.body(bytes);
+	}
+
 	// ── Helpers isolation entité ──────────────────────────────────────────────
 
 	private cm.gov.pki.entity.User callerFrom(Authentication authentication) {

@@ -20,7 +20,7 @@ export default function AdminRequestDetail() {
   const [showApproveModal, setShowApproveModal] = useState(false);
   const [showRejectModal, setShowRejectModal]   = useState(false);
   const [showPemModal, setShowPemModal]         = useState(false);
-  const [pemText, setPemText]     = useState<string | null>(null);
+  const [pemText, _setPemText]     = useState<string | null>(null);
   const [busy, setBusy]           = useState(false);
   const [errorMsg, setErrorMsg]   = useState<string | null>(null);
   const [previewUrl, setPreviewUrl]   = useState<string | null>(null);

@@ -4,51 +4,72 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../stores/authStore';
 import { resolveAvatarSrc } from '../utils/avatar';
 import {
-  LayoutGrid, Award, FileText, CheckSquare, XCircle, Download,
-  BarChart3, RefreshCw, Key, LogOut, ChevronRight, Package,
-  User, UserCog, Menu, X, ClipboardList, Settings2, ShieldCheck, Lock, BookOpen, Building2, Users, CreditCard,
+  LayoutGrid, FileText, CheckSquare,
+  BarChart3, LogOut, ChevronRight, Package,
+  User, UserCog, Menu, X, ClipboardList, Settings2, ShieldCheck, Lock, Building2, Users, CreditCard,
+  // Commented imports (used in commented-out link arrays — kept for future re-activation):
+  // Award, XCircle, Download, RefreshCw, Key, BookOpen,
 } from 'lucide-react';
 
+// Onglets utilisateur stricts pour cette version (4 onglets)
 const userLinks = [
-  { to: '/dashboard',          label: 'Tableau de bord',    icon: LayoutGrid },
-  { to: '/recepisses',         label: 'Mes récépissés',      icon: ClipboardList },
-  { to: '/certificates',       label: 'Mes certificats',     icon: Award },
-  { to: '/request-pipeline',   label: 'Demandes en cours',   icon: CheckSquare },
-  { to: '/new-request',         label: 'Nouvelle demande',    icon: FileText },
-  { to: '/requests',           label: 'Suivi de demande',    icon: CheckSquare },
-  { to: '/revoke-certificate', label: 'Révoquer certificat', icon: XCircle },
-  { to: '/download-crl',       label: 'Télécharger CRL',     icon: Download },
+  { to: '/new-request', label: 'Nouvelle demande',  icon: FileText },
+  { to: '/requests',    label: 'Suivi de la demande', icon: CheckSquare },
+  { to: '/profile',     label: 'Profil',            icon: User },
+  // Non utilisés pour cette version (mis en commentaire) :
+  // { to: '/dashboard',          label: 'Tableau de bord',    icon: LayoutGrid },
+  // { to: '/recepisses',         label: 'Mes récépissés',      icon: ClipboardList },
+  // { to: '/certificates',       label: 'Mes certificats',     icon: Award },
+  // { to: '/request-pipeline',   label: 'Demandes en cours',   icon: CheckSquare },
+  // { to: '/revoke-certificate', label: 'Révoquer certificat', icon: XCircle },
+  // { to: '/download-crl',       label: 'Télécharger CRL',     icon: Download },
 ];
 
+// Liens administrateur selon le rôle strict
 const adminLinks = [
-  { to: '/admin/dashboard',          label: 'Dashboard',         icon: LayoutGrid },
-  { to: '/admin/stats',              label: 'Statistiques',      icon: BarChart3 },
-  { to: '/admin/recepisses/stats',   label: 'Récépissés',        icon: ClipboardList },
-  { to: '/admin/requests',           label: 'Gérer demandes',    icon: CheckSquare },
-  { to: '/admin/generate-ca',        label: 'Générer AC',        icon: Key },
-  { to: '/admin/sign-csr',           label: 'Signer CSR',        icon: Award },
-  { to: '/admin/generate-crl',       label: 'CRL / Rotation',    icon: RefreshCw },
-  { to: '/admin/revoke-certificate', label: 'Révoquer cert.',    icon: XCircle },
-  { to: '/admin/download-crl',       label: 'Télécharger CRL',   icon: Download },
-  { to: '/admin/audit',              label: "Journal d'audit",   icon: FileText },
-  { to: '/admin/manage-users',       label: 'Utilisateurs',      icon: Users },
-  { to: '/admin/entites',            label: 'Entités',           icon: Building2 },
-  { to: '/admin/finance',            label: 'Finances',          icon: CreditCard },
-  { to: '/superadmin/catalogue',     label: 'Catalogue Produits', icon: Package },
+  { to: '/admin/requests', label: 'Gérer les demandes', icon: CheckSquare },
+  { to: '/admin/stats',    label: 'Statistiques',       icon: BarChart3 },
+  // Non utilisés directement pour le rôle ADMIN simple (mis en commentaire) :
+  // { to: '/admin/generate-ca',        label: 'Générer AC',        icon: Key },
+  // { to: '/admin/sign-csr',           label: 'Signer CSR',        icon: Award },
+  // { to: '/admin/generate-crl',       label: 'CRL / Rotation',    icon: RefreshCw },
+  // { to: '/admin/revoke-certificate', label: 'Révoquer cert.',    icon: XCircle },
+  // { to: '/admin/download-crl',       label: 'Télécharger CRL',   icon: Download },
+  // { to: '/admin/audit',              label: "Journal d'audit",   icon: FileText },
+];
+
+const financialLinks = [
+  { to: '/admin/finance', label: 'Finance & Rapports',       icon: CreditCard },
+  { to: '/admin/stats',   label: 'Statistiques Financières', icon: BarChart3 },
 ];
 
 const superAdminLinks = [
-  { to: '/superadmin/settings',  label: 'Paramètres & Admins', icon: Settings2 },
-  { to: '/superadmin/catalogue', label: 'Catalogue Produits', icon: Package },
+  { to: '/admin/dashboard',          label: 'Dashboard Global',   icon: LayoutGrid },
+  { to: '/admin/requests',           label: 'Gérer les demandes', icon: CheckSquare },
+  { to: '/admin/stats',              label: 'Statistiques',       icon: BarChart3 },
+  { to: '/admin/recepisses/stats',   label: 'Récépissés',         icon: ClipboardList },
+  { to: '/admin/finance',            label: 'Finances & Rapports', icon: CreditCard },
+  { to: '/admin/manage-users',       label: 'Utilisateurs',       icon: Users },
+  { to: '/admin/entites',            label: 'Entités',            icon: Building2 },
+  { to: '/superadmin/catalogue',     label: 'Catalogue Produits', icon: Package },
+  { to: '/superadmin/settings',      label: 'Paramètres & Admins', icon: Settings2 },
+  { to: '/admin/audit',              label: "Journal d'audit",    icon: FileText },
+  // { to: '/admin/generate-ca',        label: 'Générer AC',        icon: Key },
+  // { to: '/admin/sign-csr',           label: 'Signer CSR',        icon: Award },
+  // { to: '/admin/generate-crl',       label: 'CRL / Rotation',    icon: RefreshCw },
+  // { to: '/admin/revoke-certificate', label: 'Révoquer cert.',    icon: XCircle },
+  // { to: '/admin/download-crl',       label: 'Télécharger CRL',   icon: Download },
 ];
 
 const ROLE_META: Record<string, { label: string; color: string; bg: string; darkBg: string; icon: React.ElementType }> = {
-  SUPER_ADMIN: { label: 'Super Admin',    color: '#7C3AED', bg: 'rgba(124,58,237,0.1)',  darkBg: 'rgba(192,132,252,0.15)', icon: ShieldCheck },
-  ADMIN:       { label: 'Administrateur', color: '#DC2626', bg: 'rgba(220,38,38,0.1)',   darkBg: 'rgba(248,113,113,0.15)', icon: UserCog },
-  AE_CENTRALE: { label: 'AE Centrale',   color: '#D97706', bg: 'rgba(217,119,6,0.1)',   darkBg: 'rgba(251,146,60,0.15)',  icon: UserCog },
-  ADMIN_AEL:   { label: 'Admin AEL',     color: '#B45309', bg: 'rgba(180,83,9,0.1)',    darkBg: 'rgba(251,191,36,0.15)',  icon: UserCog },
-  AEL:         { label: 'AEL',           color: '#047857', bg: 'rgba(4,120,87,0.1)',    darkBg: 'rgba(52,211,153,0.15)', icon: UserCog },
-  USER:        { label: 'Utilisateur',   color: '#1D4ED8', bg: 'rgba(29,78,216,0.1)',   darkBg: 'rgba(96,165,250,0.15)', icon: User },
+  SUPER_ADMIN:        { label: 'Super Admin',         color: '#7C3AED', bg: 'rgba(124,58,237,0.1)',  darkBg: 'rgba(192,132,252,0.15)', icon: ShieldCheck },
+  ADMIN:              { label: 'Administrateur',      color: '#DC2626', bg: 'rgba(220,38,38,0.1)',   darkBg: 'rgba(248,113,113,0.15)', icon: UserCog },
+  FINANCIAL_OPERATOR: { label: 'Opérateur Financier', color: '#059669', bg: 'rgba(5,150,105,0.1)',   darkBg: 'rgba(52,211,153,0.15)',  icon: CreditCard },
+  USER:               { label: 'Utilisateur',        color: '#1D4ED8', bg: 'rgba(29,78,216,0.1)',   darkBg: 'rgba(96,165,250,0.15)', icon: User },
+  // Rôles secondaires commentés pour cette version :
+  // AE_CENTRALE: { label: 'AE Centrale', color: '#D97706', bg: 'rgba(217,119,6,0.1)',   darkBg: 'rgba(251,146,60,0.15)',  icon: UserCog },
+  // ADMIN_AEL:   { label: 'Admin AEL',     color: '#B45309', bg: 'rgba(180,83,9,0.1)',    darkBg: 'rgba(251,191,36,0.15)',  icon: UserCog },
+  // AEL:         { label: 'AEL',           color: '#047857', bg: 'rgba(4,120,87,0.1)',    darkBg: 'rgba(52,211,153,0.15)', icon: UserCog },
 };
 
 function getInitials(firstName?: string, lastName?: string) {
@@ -63,11 +84,18 @@ export default function Sidebar() {
   const navigate  = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const adminRoles = ['ADMIN', 'SUPER_ADMIN', 'AE_CENTRALE', 'ADMIN_AEL', 'AEL'];
-  const isAdminLike = adminRoles.includes(user?.role ?? '');
-  const links = isAdminLike ? adminLinks : userLinks;
-  const role  = user?.role ?? 'USER';
-  const meta  = ROLE_META[role] ?? ROLE_META.USER;
+  const role = user?.role ?? 'USER';
+  const isAdminLike = ['ADMIN', 'SUPER_ADMIN', 'FINANCIAL_OPERATOR'].includes(role);
+  
+  const links = role === 'SUPER_ADMIN'
+    ? superAdminLinks
+    : role === 'FINANCIAL_OPERATOR'
+    ? financialLinks
+    : role === 'ADMIN'
+    ? adminLinks
+    : userLinks;
+
+  const meta     = ROLE_META[role] ?? ROLE_META.USER;
   const RoleIcon = meta.icon;
 
   useEffect(() => { setMobileOpen(false); }, [location.pathname]);
@@ -211,7 +239,8 @@ export default function Sidebar() {
 
       {/* ── Profile + Logout ─────────────────────────────── */}
       <div className="border-t border-emerald-100 dark:border-white/[0.07] px-3 py-3 space-y-0.5">
-        <Link
+        {/* Documentation — Désactivé pour cette version ANTIC (mis en commentaire conformément à la RÈGLE D'OR) */}
+        {/* <Link
           to="/docs"
           className={clsx('nav-item mb-0.5', isActive('/docs') && 'active')}
         >
@@ -222,7 +251,7 @@ export default function Sidebar() {
           />
           <span className="flex-1 truncate">Documentation</span>
           {isActive('/docs') && <ChevronRight size={14} className="flex-shrink-0 opacity-60" />}
-        </Link>
+        </Link> */}
         <Link
           to="/profile"
           className={clsx('nav-item mb-0.5', isActive('/profile') && 'active')}

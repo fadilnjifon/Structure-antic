@@ -27,6 +27,10 @@ import {
   AlertTriangle,
   FileText,
   Trash2,
+  Key,
+  Copy,
+  Download,
+  Lock,
 } from 'lucide-react';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -84,11 +88,15 @@ const initialForm = {
 
   // TLS
   domainName: '',
+  sanDomains: '',
   webServerName: '',
   osName: '',
   tlsType: 'STANDARD',
   validationMethod: 'EMAIL',
   validationEmailAlias: 'admin',
+
+  // TLS — CSR
+  csrContent: '',
 
   // Prod
   produitServiceId: '',
@@ -143,7 +151,7 @@ const DEFAULT_PRODUITS: ProduitServiceItem[] = [
 // ─── Regex patterns pour validation ──────────────────────────────────────────
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const PHONE_REGEX = /^(?:\+?237)?\s?[623]\d{8}$/;
-const FQDN_REGEX = /^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$/;
+const FQDN_REGEX = /^(?:\*\.)?(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$/;
 
 // ─── Component Main ───────────────────────────────────────────────────────────
 export default function UserNewRequestPage() {
@@ -192,6 +200,14 @@ export default function UserNewRequestPage() {
   const [paymentInitiated, setPaymentInitiated] = useState(false);
   const [paymentLoading,   setPaymentLoading]   = useState(false);
 
+  // ── TLS CSR intermediate step state ────────────────────────────────────────
+  const [showCsrStep,       setShowCsrStep]       = useState(false);
+  const [csrGenLoading,     setCsrGenLoading]     = useState(false);
+  const [privateKeyPem,     setPrivateKeyPem]     = useState<string | null>(null);
+  const [showPrivKeyModal,  setShowPrivKeyModal]  = useState(false);
+  const [privKeyCopied,     setPrivKeyCopied]     = useState(false);
+  const [csrError,          setCsrError]          = useState<string | null>(null);
+
   // Derived product state
   const selectedProduit = produits.find(p => p.id === form.produitServiceId);
   const prodType: ProductType = selectedProduit?.typeProduit ?? '';
@@ -199,6 +215,19 @@ export default function UserNewRequestPage() {
   const isMorale   = prodType === 'CERTIFICAT_PERSONNE_MORALE';
   const isAdmin    = prodType === 'CERTIFICAT_ADMINISTRATION';
   const isTLS      = prodType === 'CERTIFICAT_SERVEUR_TLS';
+
+  const effectivePrice = (() => {
+    if (!selectedProduit) return 0;
+    if (isTLS) {
+      if (form.tlsType === 'MULTI_DOMAINES') {
+        return selectedProduit.prixTlsMultiDomaines ?? selectedProduit.prix * 2;
+      }
+      if (form.tlsType === 'WILDCARD') {
+        return selectedProduit.prixTlsWildcard ?? selectedProduit.prix * 3.5;
+      }
+    }
+    return selectedProduit.prix;
+  })();
 
   // ── Load produits ──────────────────────────────────────────────────────────
   useEffect(() => {
@@ -456,6 +485,136 @@ export default function UserNewRequestPage() {
     return true;
   };
 
+  // ── TLS: validate CSR step ────────────────────────────────────────────────
+  const validateCsrStep = (): boolean => {
+    const pem = form.csrContent.trim();
+    if (!pem) {
+      setCsrError('Veuillez coller votre CSR ou en générer un via la plateforme.');
+      return false;
+    }
+    if (!pem.includes('-----BEGIN CERTIFICATE REQUEST-----') &&
+        !pem.includes('-----BEGIN NEW CERTIFICATE REQUEST-----')) {
+      setCsrError('Le contenu collé ne ressemble pas à un CSR PEM valide. Il doit commencer par -----BEGIN CERTIFICATE REQUEST-----');
+      return false;
+    }
+    setCsrError(null);
+    return true;
+  };
+
+  // ── TLS: generate RSA-2048 CSR in browser via WebCrypto ──────────────────
+  const generateCsrInBrowser = async () => {
+    setCsrGenLoading(true);
+    setCsrError(null);
+    try {
+      // Generate RSA-2048 keypair
+      const keyPair = await window.crypto.subtle.generateKey(
+        {
+          name: 'RSASSA-PKCS1-v1_5',
+          modulusLength: 2048,
+          publicExponent: new Uint8Array([0x01, 0x00, 0x01]),
+          hash: 'SHA-256',
+        },
+        true,
+        ['sign', 'verify']
+      );
+
+      // Export private key as PKCS#8 → PEM
+      const privKeyDer = await window.crypto.subtle.exportKey('pkcs8', keyPair.privateKey);
+      const privB64 = btoa(String.fromCharCode(...new Uint8Array(privKeyDer)));
+      const privPem = `-----BEGIN PRIVATE KEY-----\n${privB64.match(/.{1,64}/g)!.join('\n')}\n-----END PRIVATE KEY-----`;
+      setPrivateKeyPem(privPem);
+
+      // Export public key as SPKI → DER bytes for CSR
+      const pubKeyDer = await window.crypto.subtle.exportKey('spki', keyPair.publicKey);
+
+      // Build a minimal PKCS#10 CSR (DER encoding)
+      // CN = domain name provided in form
+      const cn = form.domainName.trim() || 'unknown.cm';
+      const cnBytes = new TextEncoder().encode(cn);
+
+      // Helper: DER TLV builder
+      const derLen = (len: number): Uint8Array => {
+        if (len < 128) return new Uint8Array([len]);
+        if (len < 256) return new Uint8Array([0x81, len]);
+        return new Uint8Array([0x82, (len >> 8) & 0xff, len & 0xff]);
+      };
+      const tlv = (tag: number, ...contents: Uint8Array[]): Uint8Array => {
+        const body = new Uint8Array(contents.reduce((sum, c) => sum + c.length, 0));
+        let offset = 0;
+        for (const c of contents) { body.set(c, offset); offset += c.length; }
+        const lenBytes = derLen(body.length);
+        const result = new Uint8Array(1 + lenBytes.length + body.length);
+        result[0] = tag;
+        result.set(lenBytes, 1);
+        result.set(body, 1 + lenBytes.length);
+        return result;
+      };
+
+      // UTF8String for CN value
+      const cnUtf8 = tlv(0x0C, cnBytes);
+      // OID for commonName = 2.5.4.3
+      const oidCN = new Uint8Array([0x06, 0x03, 0x55, 0x04, 0x03]);
+      // AttributeTypeAndValue: SEQUENCE { oid, value }
+      const atv = tlv(0x30, oidCN, cnUtf8);
+      // RelativeDistinguishedName: SET { atv }
+      const rdn = tlv(0x31, atv);
+      // Subject: SEQUENCE { rdn }
+      const subject = tlv(0x30, rdn);
+
+      // subjectPublicKeyInfo (raw DER from export)
+      const spki = new Uint8Array(pubKeyDer);
+
+      // extensions placeholder: no extensions (empty context [0])
+      const attributes = new Uint8Array([0xa0, 0x00]);
+
+      // Version INTEGER 0
+      const version = new Uint8Array([0x02, 0x01, 0x00]);
+
+      // CertificationRequestInfo: SEQUENCE { version, subject, spki, attributes }
+      const cri = tlv(0x30, version, subject, spki, attributes);
+
+      // Sign CertificationRequestInfo
+      const signature = await window.crypto.subtle.sign(
+        { name: 'RSASSA-PKCS1-v1_5' },
+        keyPair.privateKey,
+        cri.buffer as ArrayBuffer
+      );
+
+      // AlgorithmIdentifier for sha256WithRSAEncryption OID 1.2.840.113549.1.1.11
+      const algId = new Uint8Array([
+        0x30, 0x0d,
+        0x06, 0x09,
+        0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x0b,
+        0x05, 0x00,
+      ]);
+
+      // BIT STRING wrapping signature (prepend 0x00 unused bits byte)
+      const sigBytes = new Uint8Array(signature);
+      const sigWithUnused = new Uint8Array(sigBytes.length + 1);
+      sigWithUnused[0] = 0x00;
+      sigWithUnused.set(sigBytes, 1);
+      const sigBitString = tlv(0x03, sigWithUnused);
+
+      // CertificationRequest: SEQUENCE { cri, algId, signature }
+      const csr = tlv(0x30, cri, algId, sigBitString);
+
+      // PEM encode
+      const csrB64 = btoa(String.fromCharCode(...csr));
+      const csrPem = `-----BEGIN CERTIFICATE REQUEST-----\n${csrB64.match(/.{1,64}/g)!.join('\n')}\n-----END CERTIFICATE REQUEST-----`;
+
+      set('csrContent', csrPem);
+      setCsrError(null);
+      setShowPrivKeyModal(true);
+      addToast({ message: 'CSR généré avec succès ! Téléchargez ou copiez votre clé privée maintenant.', type: 'success' });
+    } catch (err) {
+      console.error('CSR generation error:', err);
+      setCsrError('Erreur lors de la génération du CSR. Votre navigateur supporte-t-il WebCrypto ? Essayez de coller votre propre CSR.');
+      addToast({ message: 'Erreur de génération du CSR.', type: 'error' });
+    } finally {
+      setCsrGenLoading(false);
+    }
+  };
+
   // ── Step 4: submit request then initiate payment ───────────────────────────
   const handleSubmitAndPay = async () => {
     if (!selectedProduit) return;
@@ -489,6 +648,8 @@ export default function UserNewRequestPage() {
         fd.append('tlsType', form.tlsType);
         fd.append('validationMethod', form.validationMethod);
         if (form.webServerName) fd.append('contactWebmasterNom', form.webServerName.trim());
+        // CSR content (mandatory for TLS)
+        if (form.csrContent.trim()) fd.append('csrContent', form.csrContent.trim());
       }
 
       // commonName
@@ -755,43 +916,149 @@ export default function UserNewRequestPage() {
                 </Section>
               </>
             )}
-
-            {/* ── Cas : TLS ────────────────────────────────────────────────── */}
             {isTLS && (
               <>
-                <Section title="A. Informations du Serveur / Site Web">
-                  <Field label="Nom de domaine à sécuriser (FQDN) *" id="domainName" value={form.domainName} onChange={v => set('domainName', v)} placeholder="ex: www.entreprise.cm" error={errors.domainName} />
+                <Section title="A. Formule & Couverture TLS / SSL">
+                  <p className="text-xs text-gray-500 mb-3">
+                    Choisissez le niveau de couverture souhaité. Le montant total de votre commande s'ajustera immédiatement.
+                  </p>
+
+                  {/* 3 Pricing Cards Côte à Côte */}
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                    {[
+                      {
+                        type: 'STANDARD',
+                        title: 'STANDARD',
+                        badge: null,
+                        price: selectedProduit?.prix ?? 100000,
+                        subtitle: '1 seul Nom de Domaine (FQDN)',
+                        desc: 'Idéal pour sécuriser 1 site web principal ou une seule application.',
+                      },
+                      {
+                        type: 'MULTI_DOMAINES',
+                        title: 'MULTI-DOMAINES',
+                        badge: 'Recommandé',
+                        price: selectedProduit?.prixTlsMultiDomaines ?? (selectedProduit ? selectedProduit.prix * 2 : 200000),
+                        subtitle: 'Plusieurs SAN (Noms de Domaine)',
+                        desc: 'Sécurise plusieurs domaines ou sous-domaines distincts sur le même certificat.',
+                      },
+                      {
+                        type: 'WILDCARD',
+                        title: 'WILDCARD',
+                        badge: 'Illimité',
+                        price: selectedProduit?.prixTlsWildcard ?? (selectedProduit ? selectedProduit.prix * 3.5 : 350000),
+                        subtitle: 'Tous sous-domaines (*.domaine.cm)',
+                        desc: 'Couvre votre domaine principal et TOUS ses sous-domaines actuels et futurs.',
+                      },
+                    ].map((opt) => {
+                      const isSelected = form.tlsType === opt.type;
+                      return (
+                        <div
+                          key={opt.type}
+                          onClick={() => set('tlsType', opt.type)}
+                          className={`relative flex flex-col justify-between rounded-2xl border p-5 cursor-pointer transition-all ${
+                            isSelected
+                              ? 'border-2 border-emerald-600 bg-emerald-50/70 shadow-md ring-2 ring-emerald-500/20 dark:border-emerald-500 dark:bg-emerald-950/40'
+                              : 'border-gray-200 bg-white hover:border-emerald-300 dark:border-neutral-700 dark:bg-neutral-800 hover:shadow-sm'
+                          }`}
+                        >
+                          <div>
+                            <div className="flex items-center justify-between gap-2 mb-2">
+                              <span className="text-xs font-extrabold uppercase tracking-wider text-gray-900 dark:text-white">
+                                {opt.title}
+                              </span>
+                              {opt.badge && (
+                                <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase ${
+                                  opt.badge === 'Recommandé'
+                                    ? 'bg-amber-500 text-white'
+                                    : 'bg-emerald-700 text-white'
+                                }`}>
+                                  {opt.badge}
+                                </span>
+                              )}
+                            </div>
+                            <div className="mt-1 flex items-baseline gap-1">
+                              <span className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400">
+                                {Number(opt.price).toLocaleString('fr-FR')}
+                              </span>
+                              <span className="text-xs font-semibold text-gray-500">XAF</span>
+                            </div>
+                            <p className="mt-2 text-xs font-bold text-gray-800 dark:text-gray-200">
+                              {opt.subtitle}
+                            </p>
+                            <p className="mt-1 text-[11px] text-gray-500 dark:text-gray-400 leading-relaxed">
+                              {opt.desc}
+                            </p>
+                          </div>
+
+                          <div className="mt-4 flex items-center justify-between pt-3 border-t border-gray-100 dark:border-neutral-700">
+                            <span className="text-[11px] font-semibold text-gray-500 dark:text-gray-400">
+                              {isSelected ? 'Offre sélectionnée' : 'Cliquer pour choisir'}
+                            </span>
+                            <div className={`flex h-5 w-5 items-center justify-center rounded-full ${
+                              isSelected ? 'bg-emerald-600 text-white' : 'border border-gray-300 dark:border-neutral-600'
+                            }`}>
+                              {isSelected && <Check size={12} />}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </Section>
+
+                <Section title="B. Informations du Serveur / Site Web">
+                  <Field
+                    label={
+                      form.tlsType === 'WILDCARD'
+                        ? 'Domaine Wildcard à sécuriser (*.domaine.cm) *'
+                        : 'Nom de domaine principal (FQDN) *'
+                    }
+                    id="domainName"
+                    value={form.domainName}
+                    onChange={v => set('domainName', v)}
+                    placeholder={
+                      form.tlsType === 'WILDCARD'
+                        ? 'ex: *.entreprise.cm'
+                        : 'ex: www.entreprise.cm'
+                    }
+                    error={errors.domainName}
+                  />
+
+                  {form.tlsType === 'MULTI_DOMAINES' && (
+                    <Field
+                      label="Noms de domaine supplémentaires / SAN (séparés par des virgules)"
+                      id="sanDomains"
+                      value={form.sanDomains}
+                      onChange={v => set('sanDomains', v)}
+                      placeholder="ex: api.entreprise.cm, portal.entreprise.cm, mail.entreprise.cm"
+                    />
+                  )}
+
+                  {form.tlsType === 'WILDCARD' && (
+                    <div className="rounded-xl bg-emerald-50/70 p-3 border border-emerald-100 dark:bg-emerald-950/30 dark:border-emerald-900/40 text-xs text-emerald-800 dark:text-emerald-300">
+                      💡 <strong>Format Wildcard :</strong> Saisissez le domaine précédé de <code>*.</code> (ex: <code>*.entreprise.cm</code>). Tous les sous-domaines directs seront automatiquement sécurisés.
+                    </div>
+                  )}
+
                   <Row2>
                     <Field label="Nom du serveur Web" id="webServerName" value={form.webServerName} onChange={v => set('webServerName', v)} placeholder="Apache, Nginx, IIS…" />
                     <Field label="Système d'exploitation" id="osName" value={form.osName} onChange={v => set('osName', v)} placeholder="Ubuntu 22.04, Windows Server 2022…" />
                   </Row2>
                 </Section>
 
-                <Section title="A-bis. Options TLS">
-                  <Row2>
-                    <Select
-                      label="Type de couverture"
-                      id="tlsType"
-                      value={form.tlsType}
-                      onChange={v => set('tlsType', v)}
-                      options={[
-                        { value: 'STANDARD',      label: 'Standard — Un seul sous-domaine' },
-                        { value: 'MULTI_DOMAINES', label: 'Multi-domaine — Plusieurs sous-domaines' },
-                        { value: 'WILDCARD',       label: 'Wildcard — Sous-domaines illimités (*.domaine.cm)' },
-                      ]}
-                    />
-                    <Select
-                      label="Méthode de validation du domaine"
-                      id="validationMethod"
-                      value={form.validationMethod}
-                      onChange={v => set('validationMethod', v)}
-                      options={[
-                        { value: 'CODE',  label: 'Code — Publier un fichier sur le site web' },
-                        { value: 'EMAIL', label: 'Email — Recevoir sur une adresse admin' },
-                        { value: 'DNS',   label: 'DNS — Enregistrement TXT (admin DNS requis)' },
-                      ]}
-                    />
-                  </Row2>
+                <Section title="C. Validation du Domaine">
+                  <Select
+                    label="Méthode de validation du domaine"
+                    id="validationMethod"
+                    value={form.validationMethod}
+                    onChange={v => set('validationMethod', v)}
+                    options={[
+                      { value: 'FILE',  label: 'Fichier — Publier un fichier sur le site web (.well-known)' },
+                      { value: 'EMAIL', label: 'Email — Recevoir sur une adresse admin' },
+                      { value: 'DNS',   label: 'DNS — Enregistrement TXT (admin DNS requis)' },
+                    ]}
+                  />
                   {form.validationMethod === 'EMAIL' && (
                     <Select
                       label="Adresse email de validation"
@@ -809,7 +1076,7 @@ export default function UserNewRequestPage() {
                   )}
                 </Section>
 
-                <Section title="B. Responsable Technique">
+                <Section title="D. Responsable Technique">
                   <Row2>
                     <Field label="Prénom *" id="firstName" value={form.firstName} onChange={v => set('firstName', v)} error={errors.firstName} />
                     <Field label="Nom *" id="lastName" value={form.lastName} onChange={v => set('lastName', v)} error={errors.lastName} />
@@ -998,7 +1265,176 @@ export default function UserNewRequestPage() {
               <NavBtn
                 dir="next"
                 onClick={() => {
-                  if (validateStep3()) setStep(4);
+                  if (validateStep3()) {
+                    if (isTLS) {
+                      // TLS: go through intermediate CSR step first
+                      setShowCsrStep(true);
+                    } else {
+                      setStep(4);
+                    }
+                  }
+                }}
+                label={isTLS ? 'Étape CSR : Clé publique' : 'Étape 4 : Paiement'}
+              />
+            </div>
+          </div>
+        )}
+
+        {/* ── ÉTAPE INTERMÉDIAIRE : CSR (TLS uniquement) ──────────────────── */}
+        {step === 3 && showCsrStep && isTLS && (
+          <div className="space-y-6">
+            {/* Private key modal */}
+            {showPrivKeyModal && privateKeyPem && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+                <div className="w-full max-w-xl rounded-3xl bg-white dark:bg-neutral-900 shadow-2xl p-6 border border-amber-200 dark:border-amber-700">
+                  <div className="flex items-center gap-3 mb-4">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 dark:bg-amber-900/40">
+                      <Lock size={20} className="text-amber-600 dark:text-amber-400" />
+                    </div>
+                    <div>
+                      <h3 className="font-extrabold text-gray-900 dark:text-white">⚠️ Clé Privée — À Sauvegarder Impérativement</h3>
+                      <p className="text-xs text-gray-500">Cette clé ne sera plus affichée après fermeture de cette fenêtre.</p>
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-gray-900 dark:bg-black p-3 overflow-auto max-h-52 border border-gray-700">
+                    <pre className="text-[10px] text-green-400 font-mono whitespace-pre-wrap break-all">{privateKeyPem}</pre>
+                  </div>
+                  <div className="mt-4 flex flex-wrap gap-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(privateKeyPem!);
+                        setPrivKeyCopied(true);
+                        setTimeout(() => setPrivKeyCopied(false), 2500);
+                      }}
+                      className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+                    >
+                      {privKeyCopied ? <><Check size={14} /> Copié !</> : <><Copy size={14} /> Copier la clé</>}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const blob = new Blob([privateKeyPem!], { type: 'text/plain' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `private_key_${form.domainName.replace(/[^a-zA-Z0-9]/g, '_')}.pem`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      }}
+                      className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white hover:bg-blue-700"
+                    >
+                      <Download size={14} /> Télécharger (.pem)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowPrivKeyModal(false);
+                        setPrivateKeyPem(null);
+                      }}
+                      className="inline-flex items-center gap-2 rounded-xl border border-gray-300 px-4 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 dark:border-neutral-700 dark:text-gray-300"
+                    >
+                      J'ai sauvegardé ma clé — Continuer
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <div>
+              <div className="inline-flex items-center gap-2 rounded-full bg-blue-100 dark:bg-blue-900/30 px-3 py-1 text-xs font-bold text-blue-700 dark:text-blue-300 mb-3">
+                <Key size={13} /> Étape TLS : Clé Publique (CSR)
+              </div>
+              <h2 className="text-xl font-bold text-gray-900 dark:text-white">CSR — Certificate Signing Request</h2>
+              <p className="mt-1 text-xs text-gray-500">
+                Un CSR (Certificate Signing Request) est votre clé publique sous forme de fichier PEM.
+                L'ANTIC l'utilisera pour émettre votre certificat TLS/SSL.
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-blue-200 bg-blue-50/50 dark:border-blue-900/40 dark:bg-blue-950/20 p-5 space-y-5">
+              {/* Option A: Generate in platform */}
+              <div className="rounded-xl border border-emerald-200 bg-white dark:bg-neutral-900 dark:border-emerald-800/50 p-4">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-100 dark:bg-emerald-900/40">
+                    <Key size={18} className="text-emerald-600 dark:text-emerald-400" />
+                  </div>
+                  <div className="flex-1">
+                    <h4 className="font-bold text-gray-900 dark:text-white text-sm">Option A — Générer un CSR dans la plateforme</h4>
+                    <p className="text-xs text-gray-500 mt-0.5">
+                      Génération automatique d'une paire de clés RSA 2048 bits dans votre navigateur (WebCrypto).
+                      La clé privée ne quitte jamais votre appareil.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={generateCsrInBrowser}
+                      disabled={csrGenLoading}
+                      className="mt-3 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white shadow transition hover:bg-emerald-700 disabled:opacity-50"
+                    >
+                      {csrGenLoading
+                        ? <><Loader2 size={14} className="animate-spin" /> Génération en cours…</>
+                        : <><Key size={14} /> Générer un CSR automatiquement</>
+                      }
+                    </button>
+                    {form.csrContent && form.csrContent.startsWith('-----BEGIN CERTIFICATE REQUEST-----') && (
+                      <p className="mt-2 text-xs font-bold text-emerald-600 flex items-center gap-1">
+                        <CheckCircle size={13} /> CSR généré avec succès
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Separator */}
+              <div className="flex items-center gap-3 text-xs text-gray-400 font-semibold">
+                <div className="flex-1 border-t border-gray-200 dark:border-neutral-700" />
+                — OU —
+                <div className="flex-1 border-t border-gray-200 dark:border-neutral-700" />
+              </div>
+
+              {/* Option B: Paste CSR */}
+              <div className="rounded-xl border border-gray-200 bg-white dark:bg-neutral-900 dark:border-neutral-700 p-4">
+                <div className="flex items-start gap-3">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gray-100 dark:bg-neutral-800">
+                    <FileText size={18} className="text-gray-600 dark:text-gray-400" />
+                  </div>
+                  <div className="flex-1">
+                    <h4 className="font-bold text-gray-900 dark:text-white text-sm">Option B — Coller votre propre CSR (PEM)</h4>
+                    <p className="text-xs text-gray-500 mt-0.5">
+                      Collez ici le contenu de votre fichier CSR (commençant par <code className="font-mono bg-gray-100 dark:bg-neutral-800 px-1 rounded">-----BEGIN CERTIFICATE REQUEST-----</code>).
+                    </p>
+                    <textarea
+                      id="csrContent"
+                      value={form.csrContent}
+                      onChange={e => { set('csrContent', e.target.value); setCsrError(null); }}
+                      rows={8}
+                      placeholder="-----BEGIN CERTIFICATE REQUEST-----&#10;MIICXzCCAUcCA...&#10;-----END CERTIFICATE REQUEST-----"
+                      className={`mt-3 w-full rounded-xl border px-3 py-2.5 text-[11px] font-mono resize-y focus:outline-none focus:ring-2 dark:bg-neutral-900 dark:text-white transition ${
+                        csrError
+                          ? 'border-rose-500 bg-rose-50/30 focus:ring-rose-500/20'
+                          : 'border-gray-300 focus:border-emerald-500 focus:ring-emerald-500/20 dark:border-neutral-700'
+                      }`}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {csrError && (
+                <p className="text-xs font-semibold text-rose-500 flex items-center gap-1">
+                  <AlertTriangle size={13} /> {csrError}
+                </p>
+              )}
+            </div>
+
+            <div className="flex justify-between pt-4">
+              <NavBtn dir="back" onClick={() => { setShowCsrStep(false); }} />
+              <NavBtn
+                dir="next"
+                onClick={() => {
+                  if (validateCsrStep()) {
+                    setShowCsrStep(false);
+                    setStep(4);
+                  }
                 }}
                 label="Étape 4 : Paiement"
               />
@@ -1026,7 +1462,7 @@ export default function UserNewRequestPage() {
                 {isTLS && <RecapRow label="Domaine" value={form.domainName || '—'} />}
                 <RecapRow
                   label="Montant à payer"
-                  value={selectedProduit ? `${Number(selectedProduit.prix).toLocaleString('fr-FR')} ${selectedProduit.devise || 'XAF'}` : '—'}
+                  value={selectedProduit ? `${Number(effectivePrice).toLocaleString('fr-FR')} ${selectedProduit.devise || 'XAF'}` : '—'}
                   highlight
                 />
               </dl>
@@ -1037,7 +1473,7 @@ export default function UserNewRequestPage() {
               <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-center dark:border-emerald-900/40 dark:bg-emerald-950/20">
                 <CreditCard size={40} className="mx-auto text-emerald-600" />
                 <h3 className="mt-3 text-lg font-bold text-gray-900 dark:text-white">
-                  {selectedProduit ? `${Number(selectedProduit.prix).toLocaleString('fr-FR')} ${selectedProduit.devise || 'XAF'}` : '—'}
+                  {selectedProduit ? `${Number(effectivePrice).toLocaleString('fr-FR')} ${selectedProduit.devise || 'XAF'}` : '—'}
                 </h3>
                 <p className="mt-1 text-sm text-gray-500">à régler via la plateforme CAMPOST sécurisée</p>
 
@@ -1049,7 +1485,7 @@ export default function UserNewRequestPage() {
                 >
                   {(submitting || paymentLoading)
                     ? <><Loader2 size={18} className="animate-spin" /> Traitement en cours…</>
-                    : <><CreditCard size={18} /> Payer {selectedProduit ? `${Number(selectedProduit.prix).toLocaleString('fr-FR')} XAF` : ''} via CAMPOST</>
+                    : <><CreditCard size={18} /> Payer {selectedProduit ? `${Number(effectivePrice).toLocaleString('fr-FR')} XAF` : ''} via CAMPOST</>
                   }
                 </button>
               </div>

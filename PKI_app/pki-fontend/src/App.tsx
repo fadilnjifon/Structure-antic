@@ -1,5 +1,5 @@
 import { useEffect, Component, ReactNode } from 'react';
-import { HashRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
+import { HashRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import Sidebar from './components/Sidebar';
 import { ToastProvider } from './components/Toast';
 import TopBar from './components/TopBar';
@@ -56,10 +56,10 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { crashed: boolea
           <p className="text-lg font-semibold text-rose-600 dark:text-rose-400">Une erreur s'est produite.</p>
           <p className="mt-2 text-sm text-neutral-500 dark:text-neutral-400">{this.state.msg}</p>
           <button
-            onClick={() => { this.setState({ crashed: false, msg: '' }); window.location.hash = '/dashboard'; }}
+            onClick={() => { this.setState({ crashed: false, msg: '' }); window.location.hash = '/requests'; }}
             className="mt-4 rounded-lg border border-neutral-300 px-4 py-2 text-sm text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-300 dark:hover:bg-neutral-800"
           >
-            Retour au tableau de bord
+            Retour aux demandes
           </button>
         </div>
       );
@@ -184,19 +184,36 @@ function App() {
   );
 }
 
-function ProtectedRoute({ children, adminOnly = false }: any) {
+function ProtectedRoute({ children }: { children: ReactNode }) {
   const { isAuthenticated, user } = useAuthStore();
+  const location = useLocation();
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" />;
+    return <Navigate to="/login" replace />;
   }
 
-  const adminRoles = ['ADMIN', 'SUPER_ADMIN', 'AE_CENTRALE', 'ADMIN_AEL', 'AEL'];
-  if (adminOnly && !adminRoles.includes(user?.role ?? '')) {
-    return <Navigate to="/dashboard" />;
+  const role = user?.role ?? 'USER';
+  const path = location.pathname;
+
+  // Redirection stricte et sécurité des accès par rôle
+  if (role === 'ADMIN') {
+    // ADMIN n'accède ni au dashboard global ni à la finance ni aux réglages superadmin
+    if (path === '/dashboard' || path === '/admin/dashboard' || path === '/admin/finance' || path.startsWith('/superadmin')) {
+      return <Navigate to="/admin/requests" replace />;
+    }
+  } else if (role === 'FINANCIAL_OPERATOR') {
+    // FINANCIAL_OPERATOR accède uniquement à la finance, aux stats et au profil
+    if (path === '/dashboard' || path === '/admin/dashboard' || path === '/admin/requests' || path.startsWith('/superadmin') || path === '/new-request') {
+      return <Navigate to="/admin/finance" replace />;
+    }
+  } else if (role === 'USER') {
+    // USER régulier n'accède à aucune vue admin ni à l'ancien dashboard global
+    if (path.startsWith('/admin') || path.startsWith('/superadmin') || path === '/dashboard') {
+      return <Navigate to="/requests" replace />;
+    }
   }
 
-  return children;
+  return <>{children}</>;
 }
 
 export default App;

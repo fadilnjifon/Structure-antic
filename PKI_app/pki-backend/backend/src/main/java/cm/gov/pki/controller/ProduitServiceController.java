@@ -169,6 +169,16 @@ public class ProduitServiceController {
         p.setDureeValiditeMois(duree);
         p.setConditions(getString(body, "conditions"));
 
+        if (body.get("prixTlsMultiDomaines") != null && !body.get("prixTlsMultiDomaines").toString().isBlank()) {
+            try { p.setPrixTlsMultiDomaines(new BigDecimal(body.get("prixTlsMultiDomaines").toString())); }
+            catch (Exception ignored) {}
+        } else { p.setPrixTlsMultiDomaines(null); }
+
+        if (body.get("prixTlsWildcard") != null && !body.get("prixTlsWildcard").toString().isBlank()) {
+            try { p.setPrixTlsWildcard(new BigDecimal(body.get("prixTlsWildcard").toString())); }
+            catch (Exception ignored) {}
+        } else { p.setPrixTlsWildcard(null); }
+
         Object actifRaw = body.get("actif");
         if (actifRaw != null) {
             p.setActif(Boolean.parseBoolean(actifRaw.toString()));

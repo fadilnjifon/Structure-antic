@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 
 type SortDir = 'asc' | 'desc' | null;
-type SortKey = 'id' | 'user' | 'commonName' | 'status' | 'submittedAt';
+type SortKey = 'id' | 'user' | 'commonName' | 'status' | 'submittedAt' | 'produitNom';
 
 const STATUS_CONFIG: Record<string, { label: string; cls: string }> = {
   PENDING:           { label: 'En attente',      cls: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300' },

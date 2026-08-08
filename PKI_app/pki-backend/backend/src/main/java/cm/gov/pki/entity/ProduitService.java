@@ -8,6 +8,8 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
 /**
  * Entité représentant un Produit ou Service du catalogue PKI (ANTIC).
  * Géré exclusivement par le SuperAdmin via CRUD /api/v1/produits.
@@ -17,6 +19,7 @@ import java.util.UUID;
     @Index(name = "idx_produits_services_actif", columnList = "actif"),
     @Index(name = "idx_produits_services_type",  columnList = "type_produit")
 })
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class ProduitService {
 
     public enum TypeProduit {
@@ -47,6 +50,12 @@ public class ProduitService {
 
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal prix;
+
+    @Column(name = "prix_tls_multi_domaines", precision = 12, scale = 2)
+    private BigDecimal prixTlsMultiDomaines;
+
+    @Column(name = "prix_tls_wildcard", precision = 12, scale = 2)
+    private BigDecimal prixTlsWildcard;
 
     @Column(nullable = false, length = 3)
     private String devise = "XAF";
@@ -86,6 +95,12 @@ public class ProduitService {
 
     public BigDecimal getPrix() { return prix; }
     public void setPrix(BigDecimal prix) { this.prix = prix; }
+
+    public BigDecimal getPrixTlsMultiDomaines() { return prixTlsMultiDomaines; }
+    public void setPrixTlsMultiDomaines(BigDecimal prixTlsMultiDomaines) { this.prixTlsMultiDomaines = prixTlsMultiDomaines; }
+
+    public BigDecimal getPrixTlsWildcard() { return prixTlsWildcard; }
+    public void setPrixTlsWildcard(BigDecimal prixTlsWildcard) { this.prixTlsWildcard = prixTlsWildcard; }
 
     public String getDevise() { return devise; }
     public void setDevise(String devise) { this.devise = devise; }

@@ -5,10 +5,9 @@ import {
   Camera, RefreshCw, CheckCircle, User, Building2,
   CreditCard, FileText, KeyRound, Upload, AlertTriangle, ScanFace,
 } from 'lucide-react';
-import { userService } from '../services/api';
+import { userService, readApiError } from '../services/api';
 import { useAuthStore } from '../stores/authStore';
 import { notify } from '../utils/notify';
-import PaymentStep from '../components/PaymentStep';
 
 export default function UserGenerateCsrPage() {
   const [searchParams] = useSearchParams();
@@ -18,8 +17,7 @@ export default function UserGenerateCsrPage() {
   // Steps: 1=Personal, 2=Identity, 3=CSR/Certificate
   const lastStep = isCsrMode ? 2 : 3;
   const [step, setStep] = useState<1 | 2 | 3>(() => (isCsrMode ? 2 : 1));
-  const [pendingRequestId, setPendingRequestId] = useState<string | null>(null);
-  const paymentIdRef = { current: null as string | null };
+  const [_pendingRequestId, _setPendingRequestId] = useState<string | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [selfieFile, setSelfieFile] = useState<File | null>(null);
   const [cameraActive, setCameraActive] = useState(false);
@@ -60,7 +58,7 @@ export default function UserGenerateCsrPage() {
   const csrFileRef = useRef<HTMLInputElement | null>(null);
 
   // Auto-selfie state
-  const [faceDetected, setFaceDetected] = useState(false);
+  const [_faceDetected, setFaceDetected] = useState(false);
   const [captureCountdown, setCaptureCountdown] = useState<number | null>(null);
   const detectIntervalRef = useRef<number | null>(null);
   const countdownIntervalRef = useRef<number | null>(null);

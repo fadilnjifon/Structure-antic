@@ -33,10 +33,9 @@ const GROUPS = [
 const ALL_KNOWN_KEYS = GROUPS.flatMap((g) => g.keys);
 
 const ROLE_OPTIONS = [
-  { value: 'ADMIN',       label: 'Admin global',   desc: 'Accès complet, toutes entités' },
-  { value: 'AE_CENTRALE', label: 'AE Centrale',    desc: "Gestion d'une AE Centrale" },
-  { value: 'ADMIN_AEL',   label: 'Admin AEL',      desc: "Administration d'une AEL" },
-  { value: 'AEL',         label: 'Opérateur AEL',  desc: 'Traitement des demandes AEL' },
+  { value: 'ADMIN',              label: 'Administrateur des Demandes', desc: 'Gestion et validation des récépissés de demande' },
+  { value: 'FINANCIAL_OPERATOR', label: 'Opérateur Financier',        desc: 'Dashboard financier, suivi des recettes & export des rapports' },
+  { value: 'SUPER_ADMIN',        label: 'Super Admin',               desc: 'Accès complet, gestion système et création des comptes administrateurs' },
 ];
 
 export default function SuperAdminSettingsPage() {

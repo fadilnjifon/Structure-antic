@@ -55,7 +55,19 @@ function FullPageLayout({ children }: { children: React.ReactNode }) {
   );
 }
 
-/* ── Page principale ── */
+export function getRoleHome(role?: string): string {
+  switch (role) {
+    case 'SUPER_ADMIN':
+      return '/admin/dashboard';
+    case 'ADMIN':
+      return '/admin/requests';
+    case 'FINANCIAL_OPERATOR':
+      return '/admin/finance';
+    case 'USER':
+    default:
+      return '/requests';
+  }
+}
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -90,13 +102,13 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (isAuthenticated && user && !success) {
-      navigate(user.role === 'ADMIN' || user.role === 'SUPER_ADMIN' ? '/admin/dashboard' : '/dashboard', { replace: true });
+      navigate(getRoleHome(user.role), { replace: true });
     }
   }, [isAuthenticated, user]);
 
   const goToDashboard = (auth: JwtResponse) => {
     setUser(auth.user);
-    navigate(auth.user.role === 'ADMIN' || auth.user.role === 'SUPER_ADMIN' ? '/admin/dashboard' : '/dashboard', { replace: true });
+    navigate(getRoleHome(auth.user.role), { replace: true });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
