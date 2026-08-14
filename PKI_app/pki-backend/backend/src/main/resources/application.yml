@@ -129,12 +129,16 @@ pki:
       retries: ${PKI_ID_AI_LOCAL_RETRIES:3}
       retry-delay-ms: ${PKI_ID_AI_LOCAL_RETRY_DELAY_MS:1500}
       warmup-enabled: ${PKI_ID_AI_LOCAL_WARMUP_ENABLED:true}
-#configuration campost
+# Configuration CAMPOST Payment API (Postman Spec)
   campost:
-    api-url: ${PKI_CAMPOST_API_URL:https://api.campostpayment.com}
-    app-id: ${PKI_CAMPOST_APP_ID:c70a6e5f-4f0a-4772-8853-c5d4cb1abc78}
-    public-key: ${PKI_CAMPOST_PUBLIC_KEY:04a0fbc2-b742-45d3-a6e4-27d1a5328f56}
-    private-key: ${PKI_CAMPOST_PRIVATE_KEY:9ZtY5Y1uKVzItViKwYkHa8evlDSsKmpYhMLE1BZMIFAv2SzaSva1nAmcbQoy7ugL}
+    base-url: ${PKI_CAMPOST_BASE_URL:${PKI_CAMPOST_API_URL:https://api.campostpayment.com}}
+    api-url: ${PKI_CAMPOST_API_URL:${PKI_CAMPOST_BASE_URL:https://api.campostpayment.com}}
+    public-key: ${PKI_CAMPOST_PUBLIC_KEY:${PKI_CAMPOST_API_KEY:04a0fbc2-b742-45d3-a6e4-27d1a5328f56}}
+    api-key: ${PKI_CAMPOST_API_KEY:${PKI_CAMPOST_PUBLIC_KEY:04a0fbc2-b742-45d3-a6e4-27d1a5328f56}}
+    private-key: ${PKI_CAMPOST_PRIVATE_KEY:${PKI_CAMPOST_API_SECRET:9ZtY5Y1uKVzItViKwYkHa8evlDSsKmpYhMLE1BZMIFAv2SzaSva1nAmcbQoy7ugL}}
+    api-secret: ${PKI_CAMPOST_API_SECRET:${PKI_CAMPOST_PRIVATE_KEY:9ZtY5Y1uKVzItViKwYkHa8evlDSsKmpYhMLE1BZMIFAv2SzaSva1nAmcbQoy7ugL}}
+    merchant-id: ${PKI_CAMPOST_MERCHANT_ID:${PKI_CAMPOST_APP_ID:c70a6e5f-4f0a-4772-8853-c5d4cb1abc78}}
+    app-id: ${PKI_CAMPOST_APP_ID:${PKI_CAMPOST_MERCHANT_ID:c70a6e5f-4f0a-4772-8853-c5d4cb1abc78}}
     webhook-url: ${PKI_CAMPOST_WEBHOOK_URL:https://pki.antic.cm/api/payment/webhook}
 # Actuator (Monitoring)
 management:

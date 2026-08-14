@@ -4,11 +4,11 @@ import {
   produitServiceApi,
   ProduitServiceItem,
   userService,
-  paymentService,
   readApiError,
 } from '../services/api';
 import { useAuthStore } from '../stores/authStore';
 import { useToast } from '../components/Toast';
+import PaymentStep from '../components/PaymentStep';
 import {
   User,
   Building2,
@@ -22,7 +22,6 @@ import {
   Upload,
   Check,
   Camera,
-  ExternalLink,
   Loader2,
   AlertTriangle,
   FileText,
@@ -195,10 +194,6 @@ export default function UserNewRequestPage() {
 
   // Payment state (step 4)
   const [createdRequestId, setCreatedRequestId] = useState<string | null>(null);
-  const [paymentUrl,       setPaymentUrl]       = useState<string | null>(null);
-  const [paymentRef,       setPaymentRef]       = useState<string | null>(null);
-  const [paymentInitiated, setPaymentInitiated] = useState(false);
-  const [paymentLoading,   setPaymentLoading]   = useState(false);
 
   // ── TLS CSR intermediate step state ────────────────────────────────────────
   const [showCsrStep,       setShowCsrStep]       = useState(false);
@@ -676,20 +671,11 @@ export default function UserNewRequestPage() {
       if (!requestId) throw new Error('ID de demande non retourné par le serveur.');
       setCreatedRequestId(requestId);
 
-      addToast({ message: 'Demande enregistrée. Génération du lien de paiement…', type: 'info' });
-
-      // Payment
-      setPaymentLoading(true);
-      const payInit = await paymentService.initPayment(requestId, 'INITIAL');
-      setPaymentUrl(payInit.paymentUrl ?? null);
-      setPaymentRef(payInit.campostReference ?? null);
-      setPaymentInitiated(true);
-      addToast({ message: 'Lien de paiement CAMPOST prêt ! Vous pouvez payer en toute sécurité.', type: 'success' });
+      addToast({ message: 'Demande enregistrée avec succès. Sélectionnez votre mode de paiement.', type: 'success' });
     } catch (err: any) {
-      addToast({ message: readApiError(err, 'Erreur lors de la soumission ou du paiement.'), type: 'error' });
+      addToast({ message: readApiError(err, 'Erreur lors de l\'enregistrement de la demande.'), type: 'error' });
     } finally {
       setSubmitting(false);
-      setPaymentLoading(false);
     }
   };
 
@@ -1469,75 +1455,38 @@ export default function UserNewRequestPage() {
             </div>
 
             {/* Payment UI */}
-            {!paymentInitiated ? (
+            {!createdRequestId ? (
               <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-center dark:border-emerald-900/40 dark:bg-emerald-950/20">
                 <CreditCard size={40} className="mx-auto text-emerald-600" />
                 <h3 className="mt-3 text-lg font-bold text-gray-900 dark:text-white">
                   {selectedProduit ? `${Number(effectivePrice).toLocaleString('fr-FR')} ${selectedProduit.devise || 'XAF'}` : '—'}
                 </h3>
-                <p className="mt-1 text-sm text-gray-500">à régler via la plateforme CAMPOST sécurisée</p>
+                <p className="mt-1 text-sm text-gray-500">Montant total des frais de certificat ANTIC à régler via CAMPOST Mobile Money</p>
 
                 <button
                   type="button"
-                  disabled={submitting || paymentLoading}
+                  disabled={submitting}
                   onClick={handleSubmitAndPay}
                   className="mt-5 inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-8 py-3.5 text-sm font-bold text-white shadow-lg transition hover:bg-emerald-700 disabled:opacity-50"
                 >
-                  {(submitting || paymentLoading)
-                    ? <><Loader2 size={18} className="animate-spin" /> Traitement en cours…</>
-                    : <><CreditCard size={18} /> Payer {selectedProduit ? `${Number(effectivePrice).toLocaleString('fr-FR')} XAF` : ''} via CAMPOST</>
+                  {submitting
+                    ? <><Loader2 size={18} className="animate-spin" /> Enregistrement de la demande…</>
+                    : <><CreditCard size={18} /> Enregistrer la demande et passer au paiement</>
                   }
                 </button>
               </div>
             ) : (
-              <div className="space-y-4">
-                <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-6 dark:border-emerald-900/40 dark:bg-emerald-950/20">
-                  <div className="flex items-center gap-3">
-                    <CheckCircle size={28} className="shrink-0 text-emerald-600" />
-                    <div>
-                      <h3 className="font-bold text-gray-900 dark:text-white">Demande enregistrée avec succès !</h3>
-                      <p className="text-xs text-gray-500">
-                        N° Demande : <span className="font-mono font-bold text-gray-700 dark:text-gray-300">{createdRequestId}</span> | Référence CAMPOST : <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400">{paymentRef}</span>
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {paymentUrl && (
-                  <a
-                    href={paymentUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-6 py-4 text-sm font-bold text-white shadow-lg transition hover:bg-emerald-700"
-                  >
-                    <ExternalLink size={18} /> Accéder à la page de paiement CAMPOST
-                  </a>
-                )}
-
-                <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-300">
-                  <strong>Important :</strong> Complétez le paiement sur la page CAMPOST. Votre demande sera automatiquement activée après confirmation du règlement.
-                </div>
-
-                <div className="flex gap-3 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => navigate('/dashboard')}
-                    className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 dark:border-neutral-700 dark:text-gray-300 dark:hover:bg-neutral-800"
-                  >
-                    Retour au tableau de bord
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => navigate('/requests')}
-                    className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-700"
-                  >
-                    Voir mes demandes
-                  </button>
-                </div>
-              </div>
+              <PaymentStep
+                certificateRequestId={createdRequestId}
+                paymentType="INITIAL"
+                onPaymentSuccess={() => {
+                  addToast({ message: 'Paiement effectué avec succès !', type: 'success' });
+                  navigate('/requests');
+                }}
+              />
             )}
 
-            {!paymentInitiated && (
+            {!createdRequestId && (
               <div className="flex justify-start">
                 <NavBtn dir="back" onClick={() => setStep(3)} />
               </div>

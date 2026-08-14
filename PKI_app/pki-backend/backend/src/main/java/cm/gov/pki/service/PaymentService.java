@@ -21,15 +21,11 @@ import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.web.client.RestTemplate;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.ResponseEntity;
 
 @Service
 public class PaymentService {
@@ -41,31 +37,18 @@ public class PaymentService {
     private final CertificateRequestRepository requestRepository;
     private final ParametreRepository parametreRepository;
     private final AuditService auditService;
-    private final RestTemplate restTemplate = new RestTemplate();
-
-    @Value("${pki.campost.api-url}")
-    private String apiUrl;
-
-    @Value("${pki.campost.app-id:}")
-    private String appId;
-
-    @Value("${pki.campost.public-key}")
-    private String publicKey;
-
-    @Value("${pki.campost.private-key}")
-    private String privateKey;
-
-    @Value("${pki.campost.webhook-url}")
-    private String webhookUrl;
+    private final CampostPaymentProvider campostPaymentProvider;
 
     public PaymentService(PaymentRepository paymentRepository,
                           CertificateRequestRepository requestRepository,
                           ParametreRepository parametreRepository,
-                          AuditService auditService) {
+                          AuditService auditService,
+                          CampostPaymentProvider campostPaymentProvider) {
         this.paymentRepository = paymentRepository;
         this.requestRepository = requestRepository;
         this.parametreRepository = parametreRepository;
         this.auditService = auditService;
+        this.campostPaymentProvider = campostPaymentProvider;
     }
 
     /**
@@ -126,11 +109,11 @@ public class PaymentService {
         );
     }
 
-    /** Garantit que le montant est ≥ 5 XAF (exigence minimale de l'API CAMPOST). */
+    /** Garantit que le montant est strictement positif. Fallback si nul ou manquant. */
     private BigDecimal ensureMinimum(BigDecimal amount) {
         BigDecimal defaultFallback = new BigDecimal("50000");
-        if (amount == null || amount.compareTo(new BigDecimal("5")) < 0) {
-            log.warn("Montant insuffisant ou nul ({}), fallback sur {} XAF", amount, defaultFallback);
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            log.warn("Montant nul ou manquant ({}), fallback sur {} XAF", amount, defaultFallback);
             return defaultFallback;
         }
         return amount;
@@ -170,79 +153,186 @@ public class PaymentService {
         payment.setPaymentType(paymentType != null ? paymentType : "INITIAL");
         payment.setCreatedAt(LocalDateTime.now());
         payment.setUpdatedAt(LocalDateTime.now());
-        
-        // Appel API CAMPOST
+
+        // ─── Appel API CAMPOST Payment Link via CampostPaymentProvider ──────────
+        // Cette méthode génère un lien de paiement web (flux de redirection).
+        // Pour le flux Direct Collection (USSD Push), utiliser initierPaiementDirect().
         try {
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.APPLICATION_JSON);
-            headers.set("Accept", "application/json");
-            if (appId != null && !appId.isBlank()) {
-                headers.set("X-APP-ID", appId);
-                headers.set("X-App-Id", appId);
+            String phone = (request.getUser() != null
+                    && request.getUser().getTelephone() != null
+                    && !request.getUser().getTelephone().isEmpty())
+                    ? request.getUser().getTelephone()
+                    : "690000000";
+
+            // Appel Direct Collection via le provider dédié (qui gère headers/auth)
+            Map<String, Object> response = campostPaymentProvider.initiateDirectCollection(
+                    amount.intValue(),
+                    phone,
+                    "CM_OM",   // opérateur par défaut pour ce flux simplifié
+                    request.getId().toString(),
+                    "Frais de certificat PKI - " + (paymentType != null ? paymentType : "INITIAL"),
+                    request.getFirstName(),
+                    request.getLastName(),
+                    request.getEmail()
+            );
+
+            String campostRef = extractString(response, "reference", "transactionId");
+            if (campostRef == null || campostRef.isBlank()) {
+                campostRef = "CAMPOST-" + System.currentTimeMillis();
             }
-            headers.set("X-PUBLIC-KEY", publicKey);
-            headers.set("X-PRIVATE-KEY", privateKey);
+            payment.setCampostReference(campostRef);
 
-            java.util.Map<String, Object> payload = new java.util.HashMap<>();
-            payload.put("amount", amount.intValue());
-            payload.put("currency", "XAF");
-            payload.put("reason", "Frais de certificat PKI - " + payment.getPaymentType());
-            payload.put("orderId", request.getId().toString());
+            // Si une URL de paiement est renvoyée (action = OTP ou Payment Link)
+            String pUrl = (String) response.get("paymentUrl");
+            if (pUrl != null) payment.setPaymentUrl(pUrl);
 
-            java.util.Map<String, Object> customer = new java.util.HashMap<>();
-            customer.put("firstName", request.getFirstName() != null ? request.getFirstName() : "Client");
-            customer.put("lastName", request.getLastName() != null ? request.getLastName() : "ANTIC");
-            String phone = (request.getUser() != null && request.getUser().getTelephone() != null && !request.getUser().getTelephone().isEmpty()) ? request.getUser().getTelephone() : "237000000000";
-            customer.put("phoneNumber", phone);
-            customer.put("email", request.getEmail() != null && !request.getEmail().isEmpty() ? request.getEmail() : "client@antic.cm");
-            customer.put("language", "fr");
-            payload.put("customer", customer);
-
-            HttpEntity<java.util.Map<String, Object>> httpEntity = new HttpEntity<>(payload, headers);
-            ResponseEntity<java.util.Map> response = restTemplate.postForEntity(apiUrl + "/paymentLink", httpEntity, java.util.Map.class);
-
-            if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
-                java.util.Map<String, Object> body = response.getBody();
-                String campostRef = (String) body.get("reference");
-                String paymentLink = (String) body.get("paymentLink");
-                
-                payment.setCampostReference(campostRef);
-                payment.setPaymentUrl(paymentLink);
-            } else {
-                throw new RuntimeException("Erreur API CAMPOST: " + response.getStatusCode());
-            }
         } catch (Exception e) {
             log.error("Erreur d'initiation paiement CAMPOST", e);
-            throw new RuntimeException("Erreur de communication avec la plateforme de paiement", e);
+            throw new RuntimeException("Erreur de communication avec la plateforme de paiement : " + e.getMessage(), e);
+        }
+
+        payment = paymentRepository.save(payment);
+
+        auditService.log(user, "PAYMENT_INITIATED", "payment", payment.getId(), null);
+        return payment;
+    }
+
+
+    /**
+     * Initie un paiement direct Mobile Money (USSD Push) sans redirection externe via l'API CAMPOST.
+     *
+     * @param certificateRequestId ID de la demande de certificat
+     * @param phoneNumber          Numéro de téléphone Mobile Money de l'usager (format E.164)
+     * @param provider             Opérateur : CAMPOST_MM, OM, MOMO, EU_MOBILE, CARD
+     * @param paymentType          INITIAL ou RENEWAL
+     * @param user                 Utilisateur authentifié
+     * @return Payment en statut PENDING_USSD_PROMPT
+     */
+    @Transactional
+    public Payment initierPaiementDirect(UUID certificateRequestId, String phoneNumber, String provider, String paymentType, User user) {
+        CertificateRequest request = requestRepository.findById(certificateRequestId)
+                .orElseThrow(() -> new IllegalArgumentException("Demande introuvable : " + certificateRequestId));
+
+        // Rejeter les statuts terminaux
+        String currentStatus = request.getStatus();
+        if ("PAID".equalsIgnoreCase(currentStatus) ||
+            "COMPLETED".equalsIgnoreCase(currentStatus) ||
+            "REJECTED".equalsIgnoreCase(currentStatus)) {
+            throw new IllegalStateException(
+                "Impossible d'initier un paiement pour une demande au statut : " + currentStatus
+            );
+        }
+
+        BigDecimal amount = getDynamicFee(request);
+
+        // Normalisation du numéro de téléphone → format E.164 Cameroun (+237)
+        String normalizedPhone = normalizePhone(phoneNumber);
+
+        String nomProduit = (request.getProduitService() != null)
+                ? request.getProduitService().getNom()
+                : "(aucun produit rattaché)";
+        log.info("[DIRECT-PAYMENT] Initiation paiement direct CAMPOST — demande={} | produit='{}' | montant={} XAF | provider={} | téléphone={}",
+                certificateRequestId, nomProduit, amount, provider, maskPhone(normalizedPhone));
+
+        Payment payment = new Payment();
+        payment.setCertificateRequest(request);
+        payment.setAmount(amount);
+        payment.setCurrency("XAF");
+        payment.setStatus("PENDING_USSD_PROMPT");
+        payment.setPaymentType(paymentType != null ? paymentType : "INITIAL");
+        payment.setPhoneNumber(normalizedPhone);
+        payment.setProvider(provider);
+        payment.setCreatedAt(LocalDateTime.now());
+        payment.setUpdatedAt(LocalDateTime.now());
+
+        // ─── Appel Direct Server-to-Server (S2S) via CampostPaymentProvider ────────────────────────────
+        try {
+            Map<String, Object> response = campostPaymentProvider.initiateDirectCollection(
+                    amount.intValue(),
+                    normalizedPhone,
+                    provider,
+                    request.getId().toString(),
+                    "Frais certificat PKI ANTIC - " + (paymentType != null ? paymentType : "INITIAL"),
+                    request.getFirstName(),
+                    request.getLastName(),
+                    request.getEmail()
+            );
+
+            String campostRef = extractString(response, "reference", "transactionId", "transaction_id", "orderId");
+            if (campostRef == null || campostRef.isBlank()) {
+                campostRef = "CAMPOST-" + System.currentTimeMillis();
+            }
+            String providerTxId = extractString(response, "providerTransactionId", "provider_transaction_id", "reference");
+            if (providerTxId == null) providerTxId = campostRef;
+
+            payment.setCampostReference(campostRef);
+            payment.setProviderTransactionId(providerTxId);
+            String pUrl = (String) response.get("paymentUrl");
+            if (pUrl != null) payment.setPaymentUrl(pUrl);
+
+            log.info("[DIRECT-PAYMENT] Référence CAMPOST directe obtenue : {} | provider tx : {}", campostRef, providerTxId);
+        } catch (Exception e) {
+            log.error("[DIRECT-PAYMENT] Erreur lors de l'appel API direct CAMPOST Mobile Money", e);
+            throw new RuntimeException(e.getMessage(), e);
         }
 
         payment = paymentRepository.save(payment);
         
-        auditService.log(user, "PAYMENT_INITIATED", "payment", payment.getId(), null);
+        java.util.Map<String, Object> auditDetails = new java.util.HashMap<>();
+        auditDetails.put("provider", provider);
+        auditDetails.put("phone", maskPhone(normalizedPhone));
+        auditDetails.put("amount", amount);
+        
+        auditService.log(user, "DIRECT_PAYMENT_INITIATED", "payment", payment.getId(), auditDetails);
         return payment;
     }
+
+    /** Extrait une chaîne de caractères à partir de plusieurs clés possibles. */
+    private String extractString(java.util.Map<String, Object> map, String... keys) {
+        if (map == null) return null;
+        for (String key : keys) {
+            Object val = map.get(key);
+            if (val instanceof String s && !s.isBlank()) return s;
+            if (val != null) return val.toString();
+        }
+        return null;
+    }
+
+    /**
+     * Normalise un numéro de téléphone camerounais vers le format E.164 (+237XXXXXXXXX).
+     * Accepte : 6XXXXXXXX, 237XXXXXXXXX, +237XXXXXXXXX.
+     */
+    private String normalizePhone(String phone) {
+        if (phone == null) return "";
+        String digits = phone.replaceAll("[^0-9]", "");
+        if (digits.startsWith("237") && digits.length() == 12) {
+            return "+" + digits;
+        }
+        if (digits.startsWith("6") && digits.length() == 9) {
+            return "+237" + digits;
+        }
+        if (digits.startsWith("2376") && digits.length() == 12) {
+            return "+" + digits;
+        }
+        return "+" + digits; // format inconnu — on préfixe tel quel
+    }
+
+    /** Masque un numéro de téléphone pour les logs : +237 6XX XX XX → +237 6XX ** ** 99. */
+    private String maskPhone(String phone) {
+        if (phone == null || phone.length() < 6) return "***";
+        return phone.substring(0, Math.min(7, phone.length())) + "***" + phone.substring(Math.max(0, phone.length() - 2));
+    }
+
 
     @Transactional
     public Payment validerPaiementWebhook(String campostReference, String status) {
         String statutReel = status;
         
-        // Vérification de sécurité via un appel HTTP direct à CAMPOST
+        // Vérification de sécurité via un appel direct à CAMPOST via CampostPaymentProvider
         try {
-            HttpHeaders headers = new HttpHeaders();
-            headers.set("Accept", "application/json");
-            headers.set("X-PUBLIC-KEY", publicKey);
-            headers.set("X-PRIVATE-KEY", privateKey);
-
-            HttpEntity<String> httpEntity = new HttpEntity<>(headers);
-            ResponseEntity<java.util.Map> response = restTemplate.exchange(
-                    apiUrl + "/status/" + campostReference,
-                    org.springframework.http.HttpMethod.GET,
-                    httpEntity,
-                    java.util.Map.class
-            );
-
-            if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
-                statutReel = (String) response.getBody().get("status");
+            Map<String, Object> statusDetails = campostPaymentProvider.checkStatus(campostReference);
+            if (statusDetails.containsKey("status")) {
+                statutReel = (String) statusDetails.get("status");
             }
         } catch (Exception e) {
             log.error("Impossible de vérifier le statut auprès de CAMPOST pour " + campostReference, e);
@@ -251,14 +341,15 @@ public class PaymentService {
         Payment payment = paymentRepository.findByCampostReference(campostReference)
                 .orElseThrow(() -> new IllegalArgumentException("Paiement introuvable pour la référence : " + campostReference));
 
-        if (!"PENDING".equals(payment.getStatus())) {
-            log.warn("Paiement {} déjà traité avec le statut : {}", campostReference, payment.getStatus());
+        if ("SUCCESS".equals(payment.getStatus())) {
+            log.warn("Paiement {} déjà traité avec le statut SUCCESS", campostReference);
             return payment;
         }
 
         if ("SUCCESS".equalsIgnoreCase(statutReel) || "VALIDATED".equalsIgnoreCase(statutReel)) {
             payment.setStatus("SUCCESS");
-            auditService.log(null, "PAYMENT_SUCCESS", "payment", payment.getId(), null);
+            payment.setUpdatedAt(LocalDateTime.now());
+            auditService.log(null, "PAYMENT_SUCCESS", "payment", payment.getId(), Map.of("source", "WEBHOOK"));
             
             // Débloquer la demande pour validation par l'AE
             CertificateRequest req = payment.getCertificateRequest();
@@ -269,12 +360,49 @@ public class PaymentService {
                     log.info("Demande de certificat {} passe au statut APPROVED suite au paiement validé", req.getId());
                 }
             }
-        } else {
+        } else if ("FAILED".equalsIgnoreCase(statutReel) || "CANCELED".equalsIgnoreCase(statutReel) || "CLOSED".equalsIgnoreCase(statutReel)) {
             payment.setStatus("FAILED");
-            auditService.log(null, "PAYMENT_FAILED", "payment", payment.getId(), null);
+            payment.setUpdatedAt(LocalDateTime.now());
+            auditService.log(null, "PAYMENT_FAILED", "payment", payment.getId(), Map.of("source", "WEBHOOK"));
         }
 
         return paymentRepository.save(payment);
+    }
+
+    /**
+     * Interroge CAMPOST en direct pour mettre à jour le statut du paiement lors du polling Frontend.
+     */
+    @Transactional
+    public Payment checkAndUpdateStatus(UUID paymentId) {
+        Payment payment = paymentRepository.findById(paymentId)
+                .orElseThrow(() -> new IllegalArgumentException("Paiement introuvable : " + paymentId));
+
+        if ("PENDING".equals(payment.getStatus()) || "PENDING_USSD_PROMPT".equals(payment.getStatus())) {
+            if (payment.getCampostReference() != null && !payment.getCampostReference().startsWith("SIM-")) {
+                Map<String, Object> statusDetails = campostPaymentProvider.checkStatus(payment.getCampostReference());
+                String statusStr = (String) statusDetails.get("status");
+                if (statusStr != null && !statusStr.isBlank()) {
+                    if ("SUCCESS".equalsIgnoreCase(statusStr) || "VALIDATED".equalsIgnoreCase(statusStr)) {
+                        payment.setStatus("SUCCESS");
+                        payment.setUpdatedAt(LocalDateTime.now());
+                        CertificateRequest req = payment.getCertificateRequest();
+                        if (req != null && ("PENDING_PAYMENT".equals(req.getStatus()) || "PENDING_REVIEW".equals(req.getStatus()) || "PENDING".equals(req.getStatus()) || req.getStatus() == null)) {
+                            req.setStatus("APPROVED");
+                            requestRepository.save(req);
+                            log.info("[POLLING] Demande de certificat {} passe au statut APPROVED suite au paiement validé", req.getId());
+                        }
+                        auditService.log(null, "PAYMENT_SUCCESS", "payment", payment.getId(), Map.of("source", "POLLING"));
+                        payment = paymentRepository.save(payment);
+                    } else if ("FAILED".equalsIgnoreCase(statusStr) || "CANCELED".equalsIgnoreCase(statusStr) || "CLOSED".equalsIgnoreCase(statusStr)) {
+                        payment.setStatus("FAILED");
+                        payment.setUpdatedAt(LocalDateTime.now());
+                        auditService.log(null, "PAYMENT_FAILED", "payment", payment.getId(), Map.of("source", "POLLING"));
+                        payment = paymentRepository.save(payment);
+                    }
+                }
+            }
+        }
+        return payment;
     }
 
     public List<Payment> getPaymentsForRequest(UUID certificateRequestId) {

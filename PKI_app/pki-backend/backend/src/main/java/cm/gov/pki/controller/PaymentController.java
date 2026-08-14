@@ -63,6 +63,88 @@ public class PaymentController {
     }
 
     /**
+     * Endpoint paiement direct Mobile Money (USSD Push) — In-App.
+     * <p>
+     * Reçoit les informations de l'usager (téléphone + opérateur), initie l'appel
+     * S2S vers CAMPOST et retourne le paiement en statut PENDING_USSD_PROMPT.
+     * Le frontend peut ensuite poller GET /{id} pour détecter la confirmation.
+     *
+     * @param body JSON : { certificateRequestId, phoneNumber, provider, paymentType }
+     */
+    @PostMapping("/initiate-direct")
+    public ResponseEntity<Map<String, Object>> initiateDirectPayment(
+            @RequestBody Map<String, Object> body,
+            Authentication authentication) {
+        User user = callerFrom(authentication);
+
+        String certReqIdStr = (String) body.get("certificateRequestId");
+        String phoneNumber   = (String) body.get("phoneNumber");
+        String provider      = (String) body.get("provider");
+        String paymentType   = body.containsKey("paymentType") ? (String) body.get("paymentType") : "INITIAL";
+
+        if (certReqIdStr == null || phoneNumber == null || provider == null) {
+            Map<String, Object> err = new HashMap<>();
+            err.put("error", "Les champs certificateRequestId, phoneNumber et provider sont obligatoires.");
+            return ResponseEntity.badRequest().body(err);
+        }
+
+        UUID certificateRequestId;
+        try {
+            certificateRequestId = UUID.fromString(certReqIdStr);
+        } catch (IllegalArgumentException e) {
+            Map<String, Object> err = new HashMap<>();
+            err.put("error", "certificateRequestId invalide.");
+            return ResponseEntity.badRequest().body(err);
+        }
+
+        Payment payment = paymentService.initierPaiementDirect(
+                certificateRequestId, phoneNumber, provider, paymentType, user);
+
+        // Masquer le numéro de téléphone pour la réponse (affichage UI)
+        String maskedPhone = maskPhoneForResponse(payment.getPhoneNumber());
+
+        // Label lisible de l'opérateur
+        String providerLabel = resolveProviderLabel(provider);
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("paymentId", payment.getId());
+        response.put("campostReference", payment.getCampostReference());
+        response.put("amount", payment.getAmount());
+        response.put("currency", payment.getCurrency());
+        response.put("status", payment.getStatus());
+        response.put("provider", provider);
+        response.put("providerLabel", providerLabel);
+        response.put("maskedPhone", maskedPhone);
+        response.put("phoneNumber", payment.getPhoneNumber());
+
+        return ResponseEntity.ok(response);
+    }
+
+    /** Masque le numéro pour affichage UI : +237 691 23 45 67 → 6XX XX XX 67 */
+    private String maskPhoneForResponse(String phone) {
+        if (phone == null || phone.length() < 4) return "***";
+        String digits = phone.replaceAll("[^0-9]", "");
+        if (digits.length() >= 9) {
+            String local = digits.substring(digits.length() - 9);
+            return local.charAt(0) + "XX XX XX " + local.substring(7);
+        }
+        return phone.substring(0, 3) + "***" + phone.substring(phone.length() - 2);
+    }
+
+    /** Retourne le libellé lisible de l'opérateur Mobile Money. */
+    private String resolveProviderLabel(String provider) {
+        return switch (provider != null ? provider.toUpperCase() : "") {
+            case "CAMPOST_MM"  -> "CAMPOST Mobile Money";
+            case "OM"          -> "Orange Money";
+            case "MOMO"        -> "MTN Mobile Money";
+            case "EU_MOBILE"   -> "Express Union Mobile";
+            case "CARD"        -> "Carte bancaire (via CAMPOST)";
+            default            -> provider;
+        };
+    }
+
+
+    /**
      * Endpoint IPN (Instant Payment Notification) — appelé serveur-à-serveur par CAMPOST.
      * Accessible sans authentification JWT (configuré en permitAll dans SecurityConfig).
      * Retourne impérativement HTTP 200 + {"status":"SUCCESS"} pour acquitter la notification.
@@ -148,11 +230,12 @@ public class PaymentController {
     @GetMapping("/{id}")
     public ResponseEntity<Payment> getPaymentById(@PathVariable("id") UUID paymentId, Authentication authentication) {
         callerFrom(authentication);
-        return paymentService.getAllPayments().stream()
-                .filter(p -> p.getId().equals(paymentId))
-                .findFirst()
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+        try {
+            Payment payment = paymentService.checkAndUpdateStatus(paymentId);
+            return ResponseEntity.ok(payment);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.notFound().build();
+        }
     }
 
     @GetMapping("/stats")

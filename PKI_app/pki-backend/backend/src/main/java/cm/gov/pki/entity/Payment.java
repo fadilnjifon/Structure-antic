@@ -39,8 +39,20 @@ public class Payment {
     @Column(name = "payment_url", length = 1000)
     private String paymentUrl;
 
-    @Column(nullable = false, length = 20)
-    private String status = "PENDING"; // PENDING, SUCCESS, FAILED
+    @Column(nullable = false, length = 30)
+    private String status = "PENDING"; // PENDING, PENDING_USSD_PROMPT, SUCCESS, FAILED, CANCELLED
+
+    /** Numéro de téléphone Mobile Money utilisé pour le paiement direct (format E.164 +237...) */
+    @Column(name = "phone_number", length = 25)
+    private String phoneNumber;
+
+    /** Opérateur Mobile Money : CAMPOST_MM, OM, MOMO, EU_MOBILE, CARD */
+    @Column(name = "provider", length = 30)
+    private String provider;
+
+    /** Référence de transaction retournée par l'opérateur (transactionId USSD) */
+    @Column(name = "provider_transaction_id", length = 150)
+    private String providerTransactionId;
 
     @Column(name = "campost_reference", unique = true, length = 100)
     private String campostReference;
@@ -101,6 +113,15 @@ public class Payment {
 
     public String getPaymentType() { return paymentType; }
     public void setPaymentType(String paymentType) { this.paymentType = paymentType; }
+
+    public String getPhoneNumber() { return phoneNumber; }
+    public void setPhoneNumber(String phoneNumber) { this.phoneNumber = phoneNumber; }
+
+    public String getProvider() { return provider; }
+    public void setProvider(String provider) { this.provider = provider; }
+
+    public String getProviderTransactionId() { return providerTransactionId; }
+    public void setProviderTransactionId(String providerTransactionId) { this.providerTransactionId = providerTransactionId; }
 
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }

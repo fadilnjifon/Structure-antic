@@ -821,6 +821,18 @@ export interface PaymentInit {
   paymentUrl: string;
 }
 
+export interface DirectPaymentInit {
+  paymentId: string;
+  campostReference: string;
+  amount: number;
+  currency: string;
+  status: string;
+  provider: string;
+  providerLabel: string;
+  maskedPhone: string;
+  phoneNumber: string;
+}
+
 export interface PaymentRecord {
   id: string;
   campostReference: string;
@@ -843,6 +855,26 @@ export const paymentService = {
   initPayment: async (certificateRequestId: string, paymentType: 'INITIAL' | 'RENEWAL' = 'INITIAL'): Promise<PaymentInit> => {
     const response = await apiClient.post<PaymentInit>('/payment/init', null, {
       params: { certificateRequestId, paymentType },
+    });
+    return response.data;
+  },
+
+  /**
+   * Initie un paiement Mobile Money In-App (USSD Push) — sans redirection externe.
+   * Le backend appelle CAMPOST S2S et retourne un statut PENDING_USSD_PROMPT.
+   * L'usager reçoit une notification USSD sur son téléphone pour valider.
+   */
+  initDirectPayment: async (
+    certificateRequestId: string,
+    phoneNumber: string,
+    provider: 'CAMPOST_MM' | 'OM' | 'MOMO' | 'EU_MOBILE' | 'CARD',
+    paymentType: 'INITIAL' | 'RENEWAL' = 'INITIAL'
+  ): Promise<DirectPaymentInit> => {
+    const response = await apiClient.post<DirectPaymentInit>('/payment/initiate-direct', {
+      certificateRequestId,
+      phoneNumber,
+      provider,
+      paymentType,
     });
     return response.data;
   },
